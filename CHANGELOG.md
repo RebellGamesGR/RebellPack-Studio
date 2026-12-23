@@ -16,8 +16,10 @@ All notable changes to RebellPack Studio are documented here. The format follows
 - New test `embedded_reference_data_is_vanilla_only` fails if any target path is outside `assets/minecraft/`, contains
   `/optifine/` or `/custom/`, or if a GUI reference key is not a vanilla GUI texture; the manifest must hold >11,000 paths.
 - Real 1.12 pack: mapped 1135, unresolved 120 (was 1136 / 119 against the pack-polluted table), collisions 26, unique
-  files 1229 — the same pack the zip contains; two legacy GUI sheets (`gui/demo_background.png`, `gui/icons.png`) that the
-  old table had wrongly whitelisted are now reported unresolved, and `texts/splashes.txt` maps through the real vanilla path.
+  files 1229. The output fixes a real mis-mapping the pack data had caused: the legacy `textures/gui/icons.png` used to
+  collide by file name with the pack's `optifine/textures/icons.png` in the target table and was written there; it now
+  stays at `textures/gui/icons.png`. `texts/splashes.txt` maps to its real vanilla path; legacy GUI sheets no longer in
+  vanilla 26.4.1 (`gui/demo_background.png`, `gui/icons.png`, `gui/options_background.png`, ...) are reported unresolved.
 - The Python studio (`tools/migrate_pack.py`, `tools/vanilla_26_4_paths.json`) carries the same change.
 
 ## [2.2.0] — 2026-12-23

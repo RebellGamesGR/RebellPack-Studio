@@ -19,9 +19,11 @@ any pack you select, not on one specific pack's layout.
 
 ## Result on the 1.12 pack
 
-Mapped 1135, unresolved 120 (was 1136 / 119), collisions 26, 1229 files — the exported ZIP contains the same files
-as v2.2.0; two legacy GUI sheets that the pack-derived table had mistaken for modern vanilla paths are now correctly
-listed as unresolved and kept where they are.
+Mapped 1135, unresolved 120 (was 1136 / 119), collisions 26, 1229 files — with one mis-mapping fixed: the legacy
+`textures/gui/icons.png` used to be written to the pack's `optifine/textures/icons.png` because the old target table
+contained that pack path and the two share a file name; it now stays at `textures/gui/icons.png`. Legacy GUI sheets
+that vanilla 26.4.1 no longer has (`gui/demo_background.png`, `gui/icons.png`, `gui/options_background.png`, ...) are
+reported unresolved and kept on their original paths.
 
 ## Notes
 
