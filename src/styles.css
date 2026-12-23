@@ -2941,3 +2941,29 @@ button:disabled {
 .mv-face-tex { width: 104px; }
 .mv-face-cull { width: 106px; }
 .mv-uv { width: 52px; }
+
+/* ---- Model lists with vanilla models + new model row ---- */
+.model-src { margin-left: auto; padding-left: 6px; flex: none; font-size: 10.5px; letter-spacing: 0.02em; }
+.new-model-row { display: flex; gap: 6px; padding: 0 10px 8px; }
+.new-model-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--input-bg);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 0 8px;
+  outline: none;
+}
+.new-model-row input:focus { border-color: var(--accent-border); }
+.vanilla-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  align-items: flex-start;
+}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, baseName, errText, joinPath, type JsonCheck } from "../api";
 import { Icon } from "../components/Icon";
 import { ModelVisual, type ModelJson } from "../components/ModelVisual";
@@ -7,7 +7,10 @@ import { useStudio } from "../store";
 export default function Models() {
   const { packDir, confirm, run, addLog, setStatus, showToast, selectPack, busy } = useStudio();
   const [folder, setFolder] = useState("");
-  const [models, setModels] = useState<string[]>([]);
+  const [models, setModels] = useState<{ rel: string; src: "pack" | "vanilla" }[]>([]);
+  const [source, setSource] = useState<"pack" | "vanilla">("pack");
+  const [vanillaAvailable, setVanillaAvailable] = useState(true);
+  const [newName, setNewName] = useState("");
   const [query, setQuery] = useState("");
   const [current, setCurrent] = useState<string | null>(null);
   const [content, setContent] = useState("");
@@ -19,6 +22,31 @@ export default function Models() {
   const [mode, setMode] = useState<"visual" | "json">("visual");
   const undoRef = useRef<string[]>([]);
   const loadedFor = useRef("");
+
+  // Pack models + every vanilla 26.4 model (modern packs ship no models folder of their own).
+  const loadModels = useCallback(
+    async (dir: string) => {
+      const modelsDir = joinPath(dir, "assets/minecraft/models");
+      setFolder(modelsDir);
+      try {
+        const l = await api.listAllModels(dir);
+        setModels([
+          ...l.pack.map((rel) => ({ rel, src: "pack" as const })),
+          ...l.vanilla.map((rel) => ({ rel, src: "vanilla" as const })),
+        ]);
+        setVanillaAvailable(l.vanillaAvailable);
+        setMissingModelsDir(l.pack.length === 0);
+        setListError(null);
+        if (l.pack.length > 0) {
+          addLog(`Loaded ${l.pack.length} model file(s) from the pack + ${l.vanilla.length} vanilla model(s)`, "cmd");
+        }
+      } catch (e) {
+        setModels([]);
+        setListError(errText(e));
+      }
+    },
+    [addLog],
+  );
 
   useEffect(() => {
     if (!packDir) {
@@ -37,31 +65,14 @@ export default function Models() {
     setContent("");
     setSaved("");
     setCheck(null);
-    setMissingModelsDir(false);
-    const modelsDir = joinPath(packDir, "assets/minecraft/models");
-    api
-      .listModels(modelsDir)
-      .then((list) => {
-        setFolder(modelsDir);
-        setModels(list);
-        setListError(null);
-        setMissingModelsDir(false);
-        if (list.length > 0) addLog(`Loaded ${list.length} model file(s) from ${modelsDir}`, "cmd");
-      })
-      .catch((e) => {
-        // Modern packs ship without a models folder — say so instead of listing the pack root.
-        setFolder(modelsDir);
-        setModels([]);
-        setListError(null);
-        setMissingModelsDir(true);
-        addLog(`No models folder in ${baseName(packDir)} (${errText(e)})`, "info");
-      });
-  }, [packDir, addLog]);
+    void loadModels(packDir);
+  }, [packDir, loadModels]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? models.filter((m) => m.toLowerCase().includes(q)) : models;
+    return q ? models.filter((m) => m.rel.toLowerCase().includes(q)) : models;
   }, [models, query]);
+  const packModelCount = useMemo(() => models.filter((m) => m.src === "pack").length, [models]);
 
   const dirty = content !== saved;
 
@@ -107,16 +118,20 @@ export default function Models() {
       });
       if (!ok) return;
     }
-    const path = joinPath(folder, rel);
     try {
-      const text = await api.readText(path);
+      const res = await api.readModelSource(packDir, rel);
       setCurrent(rel);
-      setContent(text);
-      setSaved(text);
+      setSource(res.source === "vanilla" ? "vanilla" : "pack");
+      setContent(res.text);
+      setSaved(res.text);
       setCheck(null);
       undoRef.current = [];
       setUndoCount(0);
-      setStatus(`Opened ${rel}`);
+      setStatus(
+        res.source === "vanilla"
+          ? `Opened ${rel} from the vanilla library — Save writes a copy into your pack`
+          : `Opened ${rel}`,
+      );
     } catch (e) {
       showToast(errText(e), "error");
     }
@@ -156,9 +171,56 @@ export default function Models() {
     if (out !== undefined) {
       setContent(out);
       setSaved(out);
+      setSource("pack");
+      setModels((prev) => prev.map((m) => (m.rel === current ? { ...m, src: "pack" } : m)));
+      setMissingModelsDir(false);
       addLog(`Saved ${current}`, "ok");
       setStatus(`Saved ${current}`);
       showToast(`Saved ${baseName(current)}`, "ok");
+    }
+  };
+
+  const createModel = async () => {
+    if (!packDir) return;
+    let name = newName.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+    if (!name) return;
+    if (!name.toLowerCase().endsWith(".json")) name += ".json";
+    const template =
+      JSON.stringify({ parent: "minecraft:block/cube_all", textures: { all: "minecraft:block/oak_planks" } }, null, 2) + "\n";
+    const path = joinPath(folder, name);
+    const ok = await run("Creating model…", async () => {
+      await api.writeText(path, template, true);
+      return true;
+    });
+    if (!ok) return;
+    setNewName("");
+    // clear any unsaved state so opening the new file needs no "discard" round-trip
+    if (dirty) {
+      const discard = await confirm({
+        title: "Unsaved changes",
+        message: `Discard unsaved changes to ${current} and open the new model ${name}?`,
+        confirmLabel: "Discard changes",
+        danger: true,
+      });
+      if (!discard) {
+        addLog(`Created ${name}`, "ok");
+        await loadModels(packDir);
+        return;
+      }
+      setContent("");
+      setSaved("");
+    }
+    addLog(`Created ${name} with a cube_all template`, "ok");
+    await loadModels(packDir);
+    await handleSelect(name);
+  };
+
+  const downloadVanilla = async () => {
+    const res = await run("Downloading vanilla library…", async () => api.downloadVanilla());
+    if (res && packDir) {
+      setVanillaAvailable(res.available);
+      showToast("Vanilla library downloaded", "ok");
+      await loadModels(packDir);
     }
   };
 
@@ -177,6 +239,10 @@ export default function Models() {
 
   const handleRemapAll = async () => {
     if (!folder) return;
+    if (packModelCount === 0) {
+      showToast("No models in this pack yet — save one first", "info");
+      return;
+    }
     const ok = await confirm({
       title: "Remap all models",
       message: `A backup ZIP of the models folder is created first.\n\nThen every JSON model in ${baseName(folder)} gets legacy texture paths rewritten to modern names.\n\nContinue?`,
@@ -242,7 +308,7 @@ export default function Models() {
         <button className="btn btn-ghost btn-sm" onClick={undoEdit} disabled={!current || undoCount === 0} title="Undo the last edit (Ctrl+Z)">
           <Icon name="refresh" size={14} /> Undo{undoCount ? ` (${undoCount})` : ""}
         </button>
-        <button className="btn btn-primary btn-sm" onClick={() => void handleSave()} disabled={!current || !dirty || busy}>
+        <button className="btn btn-primary btn-sm" onClick={() => void handleSave()} disabled={!current || busy || (!dirty && source !== "vanilla")}>
           <Icon name="save" size={14} /> Save
         </button>
       </div>
@@ -259,28 +325,63 @@ export default function Models() {
             <Icon name="search" size={15} />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filter models…" spellCheck={false} />
           </div>
+          <div className="new-model-row">
+            <input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="New: block/my_model.json"
+              spellCheck={false}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void createModel();
+              }}
+            />
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={() => void createModel()}
+              disabled={!newName.trim() || busy}
+              title="Create a new model JSON in your pack (cube_all template)"
+            >
+              <Icon name="plus" size={13} /> New
+            </button>
+          </div>
           <div className="models-list">
             {filtered.length === 0 ? (
               <div className="empty-inline small">
                 <Icon name="braces" size={16} />
                 <span>
                   {missingModelsDir
-                    ? "This pack has no assets/minecraft/models folder."
+                    ? "Your pack ships no models of its own (modern packs don't) — pick a vanilla model on the right, or create a new one above."
                     : models.length === 0
-                      ? "No JSON models found in this folder."
+                      ? "No JSON models found."
                       : "No models match the filter."}
                 </span>
               </div>
             ) : (
               filtered.map((m) => (
-                <button key={m} className={`model-item ${current === m ? "active" : ""}`} onClick={() => void handleSelect(m)} title={m}>
+                <button
+                  key={`${m.src}:${m.rel}`}
+                  className={`model-item ${current === m.rel ? "active" : ""}`}
+                  onClick={() => void handleSelect(m.rel)}
+                  title={m.src === "vanilla" ? `${m.rel} (vanilla — saving writes a copy into your pack)` : m.rel}
+                >
                   <Icon name="braces" size={13} />
-                  <span className="ellipsis">{m}</span>
+                  <span className="ellipsis">{m.rel}</span>
+                  {m.src === "vanilla" && <span className="model-src muted small">vanilla</span>}
                 </button>
               ))
             )}
           </div>
-          <div className="models-count muted small">{filtered.length} file(s)</div>
+          <div className="models-count muted small">
+            {filtered.length} of {models.length} model(s){packModelCount ? ` · ${packModelCount} in pack` : ""}
+          </div>
+          {packModelCount === 0 && !vanillaAvailable && (
+            <div className="vanilla-prompt">
+              <span className="muted small">Vanilla models need the client jar (~40 MB, one click).</span>
+              <button className="btn btn-ghost btn-sm" onClick={() => void downloadVanilla()} disabled={busy}>
+                <Icon name="download" size={13} /> Download vanilla
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="card editor-card">
@@ -300,6 +401,11 @@ export default function Models() {
                   <Icon name="braces" size={13} /> JSON
                 </button>
               </div>
+            )}
+            {current && source === "vanilla" && (
+              <span className="badge badge-muted" title="This model comes from the vanilla jar — Save writes a copy into your pack">
+                vanilla
+              </span>
             )}
             {current && (
               <span className={`badge ${dirty ? "badge-warn" : "badge-ok"}`}>{dirty ? "Unsaved" : "Saved"}</span>
@@ -370,7 +476,7 @@ export default function Models() {
               <Icon name="braces" size={22} />
               <span>
                 {missingModelsDir
-                  ? "Modern packs rarely ship JSON models — the game generates block and item models. Add an assets/minecraft/models folder and it will appear here."
+                  ? "Pick any vanilla model from the left list — it opens in the visual editor and Save writes a copy into your pack under assets/minecraft/models. Or type a name above and press New."
                   : "Pick a model file on the left to edit it."}
               </span>
             </div>

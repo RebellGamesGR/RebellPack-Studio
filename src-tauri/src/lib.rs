@@ -85,6 +85,8 @@ pub fn run() {
             commands::write_pack_meta,
             commands::set_pack_icon,
             commands::preview_model,
+            commands::list_all_models,
+            commands::read_model_source,
         ])
         .run(tauri::generate_context!())
         .expect("error while running RebellPack Studio");

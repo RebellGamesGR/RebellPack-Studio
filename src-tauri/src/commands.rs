@@ -378,3 +378,15 @@ pub fn set_pack_icon(pack_dir: String, source_png: String) -> Result<String, Str
 pub fn preview_model(pack_dir: String, model_rel: String) -> Result<preview::ModelInfo, String> {
     preview::resolve_model(&pack_dir, &model_rel)
 }
+
+/// Pack models + vanilla 26.4 models, for Live Preview and the Model Editor.
+#[tauri::command]
+pub fn list_all_models(pack_dir: String) -> preview::ModelListing {
+    preview::list_all_models(&pack_dir)
+}
+
+/// Read a model JSON from the pack, or from the vanilla client jar when the pack has no such file.
+#[tauri::command]
+pub fn read_model_source(pack_dir: String, model_rel: String) -> Result<preview::ModelSource, String> {
+    preview::read_model_source(&pack_dir, &model_rel)
+}

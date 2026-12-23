@@ -160,6 +160,9 @@ export type PackMetaInfo = {
 };
 
 export type PreviewTexture = { var: string; reference: string; pngRel: string; inPack: boolean; vanilla: boolean };
+export type ModelListing = { pack: string[]; vanilla: string[]; vanillaAvailable: boolean };
+export type ModelSource = { text: string; source: string; rel: string };
+
 export type ModelInfo = {
   model: string;
   parent: string;
@@ -258,6 +261,8 @@ export const api = {
     invoke<string>("write_pack_meta", { packDir, description, minFormat, maxFormat }),
   setPackIcon: (packDir: string, sourcePng: string) => invoke<string>("set_pack_icon", { packDir, sourcePng }),
   previewModel: (packDir: string, modelRel: string) => invoke<ModelInfo>("preview_model", { packDir, modelRel }),
+  listAllModels: (packDir: string) => invoke<ModelListing>("list_all_models", { packDir }),
+  readModelSource: (packDir: string, modelRel: string) => invoke<ModelSource>("read_model_source", { packDir, modelRel }),
   isLegacyPack: (packDir: string) => invoke<boolean>("pack_is_legacy", { packDir }),
 };
 

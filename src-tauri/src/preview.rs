@@ -34,6 +34,78 @@ pub struct ModelInfo {
     pub missing: Vec<String>,
 }
 
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelListing {
+    /// Models shipped by the pack itself (`assets/minecraft/models/**`).
+    pub pack: Vec<String>,
+    /// Models from the vanilla 26.4.1 manifest — previewable even when the pack ships none.
+    pub vanilla: Vec<String>,
+    /// True when the vanilla client jar is downloaded (needed to read vanilla models/textures).
+    pub vanilla_available: bool,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelSource {
+    pub text: String,
+    /// "pack" when the file exists in the pack, "vanilla" when it comes from the client jar.
+    pub source: String,
+    pub rel: String,
+}
+
+/// Models the Live Preview / Model Editor can offer: the pack's own models plus every vanilla model
+/// from the embedded 26.4.1 manifest (modern packs usually ship no models at all).
+pub fn list_all_models(pack_dir: &str) -> ModelListing {
+    let dir = fsutil::trimmed(pack_dir);
+    let models_dir = Path::new(&dir).join("assets/minecraft/models");
+    let pack = crate::model::list_models(&models_dir.to_string_lossy()).unwrap_or_default();
+    let prefix = "assets/minecraft/models/";
+    let mut vanilla: Vec<String> = target_paths()
+        .iter()
+        .filter(|p| p.starts_with(prefix) && p.ends_with(".json"))
+        .map(|p| p[prefix.len()..].to_string())
+        .collect();
+    vanilla.sort();
+    ModelListing {
+        pack,
+        vanilla,
+        vanilla_available: vanilla::status().available,
+    }
+}
+
+/// Read a model's JSON from the pack, falling back to the vanilla client jar.
+pub fn read_model_source(pack_dir: &str, model_rel: &str) -> Result<ModelSource, String> {
+    let dir = fsutil::trimmed(pack_dir);
+    let rel = model_rel.trim().replace('\\', "/");
+    let rel = if rel.starts_with("assets/") {
+        rel
+    } else {
+        format!("assets/minecraft/models/{}", rel.trim_start_matches('/'))
+    };
+    let p = Path::new(&dir).join(&rel);
+    if let Ok(text) = fs::read_to_string(&p) {
+        return Ok(ModelSource {
+            text,
+            source: "pack".to_string(),
+            rel,
+        });
+    }
+    let jar = vanilla::jar_path();
+    if jar.is_file() {
+        if let Ok(bytes) = crate::ziputil::read_entry(&jar, &rel) {
+            return Ok(ModelSource {
+                text: String::from_utf8_lossy(&bytes).to_string(),
+                source: "vanilla".to_string(),
+                rel,
+            });
+        }
+    }
+    Err(format!(
+        "Model not found in the pack or the vanilla library: {rel}"
+    ))
+}
+
 fn split_ref(written: &str) -> (String, String) {
     match written.split_once(':') {
         Some((ns, rest)) if !ns.is_empty() => (ns.to_string(), rest.to_string()),

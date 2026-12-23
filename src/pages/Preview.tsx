@@ -19,7 +19,7 @@ export default function Preview() {
   const [tab, setTab] = useState<Tab>("model");
 
   // ---- model preview ----
-  const [models, setModels] = useState<string[]>([]);
+  const [models, setModels] = useState<{ rel: string; src: "pack" | "vanilla" }[]>([]);
   const [modelQuery, setModelQuery] = useState("");
   const [modelRel, setModelRel] = useState("");
   const [info, setInfo] = useState<ModelInfo | null>(null);
@@ -39,7 +39,7 @@ export default function Preview() {
   const guiCanvas = useRef<HTMLCanvasElement | null>(null);
   const guiImages = useRef<{ pack: HTMLImageElement | null; vanilla: HTMLImageElement | null }>({ pack: null, vanilla: null });
 
-  // load model list + textures
+  // load model list (pack + vanilla 26.4 models) + textures
   useEffect(() => {
     if (!packDir) {
       setModels([]);
@@ -48,8 +48,14 @@ export default function Preview() {
       return;
     }
     api
-      .listModels(joinPath(packDir, "assets/minecraft/models"))
-      .then((list) => setModels(list))
+      .listAllModels(packDir)
+      .then((l) => {
+        setModels([
+          ...l.pack.map((rel) => ({ rel, src: "pack" as const })),
+          ...l.vanilla.map((rel) => ({ rel, src: "vanilla" as const })),
+        ]);
+        setVanillaAvailable(l.vanillaAvailable);
+      })
       .catch(() => setModels([]));
     api
       .listTextures(packDir)
@@ -66,9 +72,35 @@ export default function Preview() {
 
   const filteredModels = useMemo(() => {
     const q = modelQuery.trim().toLowerCase();
-    const list = q ? models.filter((m) => m.toLowerCase().includes(q)) : models;
-    return list.slice(0, 400);
+    const list = q ? models.filter((m) => m.rel.toLowerCase().includes(q)) : models;
+    return list.slice(0, 500);
   }, [models, modelQuery]);
+
+  const reloadModels = async () => {
+    if (!packDir) return;
+    try {
+      const l = await api.listAllModels(packDir);
+      setModels([
+        ...l.pack.map((rel) => ({ rel, src: "pack" as const })),
+        ...l.vanilla.map((rel) => ({ rel, src: "vanilla" as const })),
+      ]);
+      setVanillaAvailable(l.vanillaAvailable);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const downloadVanilla = async () => {
+    try {
+      showToast("Downloading the vanilla library…", "info");
+      const st = await api.downloadVanilla();
+      setVanillaAvailable(st.available);
+      showToast("Vanilla library downloaded", "ok");
+      await reloadModels();
+    } catch (e) {
+      showToast(errText(e), "error");
+    }
+  };
 
   const loadTex = async (t: PreviewTexture, dir: string): Promise<HTMLImageElement | null> => {
     try {
@@ -337,10 +369,7 @@ export default function Preview() {
             <div className="card">
               <div className="empty-inline">
                 <Icon name="braces" size={20} />
-                <span>
-                  This pack has no <span className="mono">assets/minecraft/models</span> folder. Modern packs rarely ship
-                  model JSON — add one (or an items/ folder is not previewed yet) and models will appear here.
-                </span>
+                <span>No models are available yet — select a pack folder first.</span>
               </div>
             </div>
           ) : (
@@ -352,16 +381,32 @@ export default function Preview() {
                 </div>
                 <div className="models-list">
                   {filteredModels.map((m) => (
-                    <button key={m} className={`model-item ${modelRel === m ? "active" : ""}`} onClick={() => void pickModel(m)} title={m}>
+                    <button
+                      key={`${m.src}:${m.rel}`}
+                      className={`model-item ${modelRel === m.rel ? "active" : ""}`}
+                      onClick={() => void pickModel(m.rel)}
+                      title={m.src === "vanilla" ? `${m.rel} (vanilla model)` : m.rel}
+                    >
                       <Icon name="braces" size={13} />
-                      <span className="ellipsis">{m}</span>
+                      <span className="ellipsis">{m.rel}</span>
+                      {m.src === "vanilla" && <span className="model-src muted small">vanilla</span>}
                     </button>
                   ))}
                   {filteredModels.length === 0 && <div className="empty-inline small">No models match.</div>}
                 </div>
-                <div className="models-count muted small">{models.length} model file(s)</div>
+                <div className="models-count muted small">
+                  {models.length} model(s){models.some((m) => m.src === "pack") ? " · pack + vanilla" : " · vanilla 26.4"}
+                </div>
               </div>
               <div className="card preview-card">
+                {vanillaAvailable === false && (
+                  <div className="banner-warn small">
+                    <Icon name="alert" size={14} /> Vanilla models and textures need the downloaded client jar (~40 MB).{" "}
+                    <button className="btn btn-ghost btn-sm" onClick={() => void downloadVanilla()}>
+                      <Icon name="download" size={13} /> Download vanilla library
+                    </button>
+                  </div>
+                )}
                 {modelError && <div className="error-card">{modelError}</div>}
                 {info ? (
                   <>
@@ -395,7 +440,7 @@ export default function Preview() {
                 ) : (
                   <div className="empty-inline grow-center">
                     <Icon name="cube" size={22} />
-                    <span>Pick a model on the left — it is rendered with the textures from your pack (or vanilla when the pack doesn't override them).</span>
+                    <span>Pick a model on the left — pack models or any vanilla 26.4 model. It is rendered with the textures from your pack (or vanilla when the pack doesn't override them).</span>
                   </div>
                 )}
               </div>

@@ -153,6 +153,11 @@ pub fn write_text(path: &str, content: &str, pretty_json: bool) -> Result<(), St
     } else {
         content.to_string()
     };
+    if let Some(parent) = Path::new(path).parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent).map_err(|e| format!("Cannot create folder: {e}"))?;
+        }
+    }
     fs::write(path, out).map_err(|e| format!("Cannot write file: {e}"))
 }
 

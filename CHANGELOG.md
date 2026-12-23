@@ -22,6 +22,25 @@ All notable changes to RebellPack Studio are documented here. The format follows
   warning explaining that grass/foliage tint will break.
 - Python `tools/rename_maps.json` synced.
 
+## [3.0.0-beta.9] — 2026-12-23 — BETA
+
+### Model Editor & Live Preview work on modern packs (no models folder)
+
+- Modern packs (and every migrated 1.12 pack) ship no `assets/minecraft/models` folder, so both workspaces showed a
+  dead "no models" state. They now offer **pack models + all 4,267 vanilla 26.4 models** (from the embedded manifest):
+  `list_all_models(packDir)` and `read_model_source(packDir, rel)` (pack first, vanilla client jar second).
+- **Model Editor**: pick any vanilla model → opens in the Visual/JSON editor with a "vanilla" badge; **Save writes a
+  copy into your pack** at `assets/minecraft/models/<rel>` (the pack override). A **New model** row (name + New)
+  creates a `cube_all` template in the pack. Vanilla models/textures need the downloaded client jar — the sidebar
+  offers a one-click *Download vanilla* (~40 MB). `write_text` now creates missing parent folders, so saving into a
+  pack without a models folder works.
+- **Live Preview**: lists pack models plus vanilla 26.4 models (tagged `vanilla`) and resolves them through
+  `resolve_model` (pack → vanilla jar); shows the same one-click download prompt when the jar is missing.
+- Verified on a pack with no models folder: 4,267 rows, download prompt → jar available, opened
+  `block/oak_planks.json` from the jar in the visual editor (cube rendered), Save created the pack override and
+  dropped the vanilla badge, New created and opened `block/test_model.json`, Live Preview rendered the vanilla model
+  as a block cube with pack textures.
+
 ## [3.0.0-beta.8] — 2026-12-23 — BETA
 
 ### Mobs with broken textures after migration (cow, pig, mooshroom, rabbits, magma cube)
@@ -313,3 +332,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [3.0.0-beta.6]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.6
 [3.0.0-beta.8]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.8
 [3.0.0-beta.7]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.7
+[3.0.0-beta.9]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.9

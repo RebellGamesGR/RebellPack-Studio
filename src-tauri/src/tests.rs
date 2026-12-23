@@ -619,6 +619,10 @@ fn v3_hygiene_animation_packmeta_preview_and_deploy() {
     write_solid_png(&cm_pack.join("assets/minecraft/textures/colormap/grass.png"), 32, 32, [100, 100, 100, 255]);
     let vr = validate::validate_pack(&p(&cm_pack)).unwrap();
     assert!(vr.issues.iter().any(|i| i.message.contains("colormaps must be 256×256")), "{:?}", vr.issues);
+    // write_text creates missing parent folders (new model in a pack without models/)
+    let deep = tmp.join("deep/new/dir/m.json");
+    model::write_text(&p(&deep), r#"{"parent":"block/cube_all"}"#, true).unwrap();
+    assert!(deep.is_file());
     let unpacked = launchers::unpack_zip(&p(&zip_src)).unwrap();
     assert!(Path::new(&unpacked).join("pack.mcmeta").is_file());
     assert!(launchers::deploy_pack(&p(&rp), &p(&tmp.join("nope.zip"))).is_err());
