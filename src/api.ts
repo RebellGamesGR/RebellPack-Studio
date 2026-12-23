@@ -256,6 +256,7 @@ export const api = {
     invoke<string>("write_pack_meta", { packDir, description, minFormat, maxFormat }),
   setPackIcon: (packDir: string, sourcePng: string) => invoke<string>("set_pack_icon", { packDir, sourcePng }),
   previewModel: (packDir: string, modelRel: string) => invoke<ModelInfo>("preview_model", { packDir, modelRel }),
+  isLegacyPack: (packDir: string) => invoke<boolean>("pack_is_legacy", { packDir }),
 };
 
 // ---------- App / dialogs ----------

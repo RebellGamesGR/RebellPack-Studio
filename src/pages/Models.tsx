@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, baseName, errText, joinPath, type JsonCheck } from "../api";
 import { Icon } from "../components/Icon";
+import { ModelVisual, type ModelJson } from "../components/ModelVisual";
 import { useStudio } from "../store";
 
 export default function Models() {
@@ -15,6 +16,7 @@ export default function Models() {
   const [listError, setListError] = useState<string | null>(null);
   const [missingModelsDir, setMissingModelsDir] = useState(false);
   const [undoCount, setUndoCount] = useState(0);
+  const [mode, setMode] = useState<"visual" | "json">("visual");
   const undoRef = useRef<string[]>([]);
   const loadedFor = useRef("");
 
@@ -62,6 +64,22 @@ export default function Models() {
   }, [models, query]);
 
   const dirty = content !== saved;
+
+  // The visual tab needs a JSON object; anything unparsable falls back to the JSON tab.
+  const parsed = useMemo<{ ok: true; value: ModelJson } | { ok: false; error: string }>(() => {
+    try {
+      const v = JSON.parse(content);
+      if (v && typeof v === "object" && !Array.isArray(v)) return { ok: true, value: v as ModelJson };
+      return { ok: false, error: "The model JSON is not an object" };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : "Invalid JSON" };
+    }
+  }, [content]);
+  const visualOk = parsed.ok && mode === "visual";
+
+  const onVisualChange = (next: ModelJson) => {
+    editContent(JSON.stringify(next, null, 2) + "\n");
+  };
 
   const pushUndo = (prev: string) => {
     undoRef.current.push(prev);
@@ -269,6 +287,21 @@ export default function Models() {
           <div className="editor-head">
             <span className="mono ellipsis">{current ?? "No model selected"}</span>
             {current && (
+              <div className="mode-tabs" role="tablist" aria-label="Editor mode">
+                <button
+                  className={`mode-tab ${mode === "visual" ? "active" : ""}`}
+                  onClick={() => setMode("visual")}
+                  disabled={!parsed.ok}
+                  title={parsed.ok ? "Edit cubes, faces and textures visually" : `Fix the JSON first: ${parsed.ok ? "" : parsed.error}`}
+                >
+                  <Icon name="cube" size={13} /> Visual
+                </button>
+                <button className={`mode-tab ${mode === "json" ? "active" : ""}`} onClick={() => setMode("json")}>
+                  <Icon name="braces" size={13} /> JSON
+                </button>
+              </div>
+            )}
+            {current && (
               <span className={`badge ${dirty ? "badge-warn" : "badge-ok"}`}>{dirty ? "Unsaved" : "Saved"}</span>
             )}
             {current && check && (
@@ -277,7 +310,28 @@ export default function Models() {
               </span>
             )}
           </div>
-          {current ? (
+          {current && mode === "visual" && !parsed.ok ? (
+            <div className="empty-inline grow-center">
+              <Icon name="alert" size={20} />
+              <span>
+                The JSON cannot be shown visually right now ({parsed.ok ? "" : parsed.error}). Switch to the JSON tab to fix
+                it.
+                <br />
+                <button className="btn btn-ghost btn-sm" onClick={() => setMode("json")}>
+                  Open JSON tab
+                </button>
+              </span>
+            </div>
+          ) : current && visualOk && parsed.ok ? (
+            <div className="mv-host">
+              <ModelVisual key={current} value={parsed.value} onChange={onVisualChange} packDir={packDir} modelRel={current} />
+              <div className="editor-foot">
+                <span className="muted small">
+                  Changes are written into the model JSON as you edit — press Save to store the file.
+                </span>
+              </div>
+            </div>
+          ) : current ? (
             <>
               <textarea
                 className="json-editor"

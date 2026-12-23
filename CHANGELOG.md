@@ -2,6 +2,22 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [3.0.0-beta.6] — 2026-12-23 — BETA
+
+### Ask on import · Unload pack · Visual model editor
+
+- **What do you want to do with this pack?** — every import (folder picker, drag-and-drop, ZIP drop) now opens a dialog:
+  *Browse & edit*, *Migrate to 26.3* (highlighted for pre-1.13 packs, with a warning banner) or *Close pack*.
+  Backed by a new `pack_is_legacy` command (`export::is_legacy_pack`).
+- **Unload pack** — an ✕ button next to the pack chip clears the pack (`last_pack`, summary, validation) and returns the
+  studio to the "No pack selected" state; *Close pack* in the import dialog does the same.
+- **Visual model editor** — the Model Editor has a *Visual* / *JSON* switch. The visual tab renders the model's cubes
+  in an isometric preview (textured faces, shading, selected cube outlined, full-cube fallback for parent-only models)
+  and edits them through forms: texture variables (rename, path, pack/vanilla thumbnail), elements (add, duplicate,
+  delete, from/to, rotation axis/angle/origin, shade) and faces (on/off, texture variable, UV with auto defaults,
+  cullface). Every change is written back into the JSON, shares the undo stack and the Save button; invalid JSON falls
+  back to the JSON tab with a hint.
+
 ## [3.0.0-beta.5] — 2026-12-23 — BETA
 
 ### Export refuses an un-migrated pre-1.13 pack
@@ -257,3 +273,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [3.0.0-beta.3]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.3
 [3.0.0-beta.4]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.4
 [3.0.0-beta.5]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.5
+[3.0.0-beta.6]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.6

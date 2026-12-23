@@ -70,6 +70,11 @@ type StudioContextValue = {
   packDir: string;
   setPackDir: (dir: string) => void;
   selectPack: () => Promise<void>;
+  /** Selected/imported pack, with an "what do you want to do?" prompt shown to the user. */
+  importPack: (dir: string) => void;
+  unloadPack: () => void;
+  intentPack: { dir: string; name: string; legacy: boolean } | null;
+  dismissIntent: (action?: "browse" | "migrate") => void;
 
   summary: PackSummary | null;
   summaryLoading: boolean;
@@ -127,6 +132,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const [confirmReq, setConfirmReq] = useState<ConfirmOptions | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [intentPack, setIntentPack] = useState<{ dir: string; name: string; legacy: boolean } | null>(null);
   const [appVersion, setAppVersion] = useState("");
   const [update, setUpdate] = useState<UpdateInfo>({ status: "idle" });
 
@@ -247,16 +253,43 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     [applyPackDir, addLog],
   );
 
+  // Every import asks the user what they want to do with the pack (browse, migrate, close).
+  const importPack = useCallback(
+    (dir: string) => {
+      applyPackDir(dir);
+      addLog(`Pack selected: ${dir}`, "cmd");
+      setStatus(`Pack selected: ${baseName(dir)}`);
+      api
+        .isLegacyPack(dir)
+        .then((legacy) => setIntentPack({ dir, name: baseName(dir), legacy }))
+        .catch(() => setIntentPack({ dir, name: baseName(dir), legacy: false }));
+    },
+    [applyPackDir, addLog],
+  );
+
+  const dismissIntent = useCallback((action?: "browse" | "migrate") => {
+    setIntentPack(null);
+    if (action === "migrate") setPage("workflow");
+  }, []);
+
+  const unloadPack = useCallback(() => {
+    applyPackDir("");
+    setSummary(null);
+    setValidation(null);
+    setIntentPack(null);
+    addLog("Pack closed", "info");
+    setStatus("No pack loaded");
+  }, [applyPackDir, addLog]);
+
   const selectPack = useCallback(async () => {
     try {
       const dir = await pickFolder("Select a Minecraft resource pack folder");
       if (!dir) return;
-      setPackDir(dir);
-      showToast(`Selected ${baseName(dir)}`, "ok");
+      importPack(dir);
     } catch (e) {
       showToast(errText(e), "error");
     }
-  }, [setPackDir, showToast]);
+  }, [importPack, showToast]);
 
   const run = useCallback(
     async <T,>(label: string, fn: () => Promise<T>): Promise<T | undefined> => {
@@ -474,6 +507,10 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       packDir,
       setPackDir,
       selectPack,
+      importPack,
+      unloadPack,
+      intentPack,
+      dismissIntent,
       summary,
       summaryLoading,
       refreshSummary,
@@ -504,7 +541,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     }),
     [
       page, navigate, config, updateConfig, dark, toggleTheme, packDir, setPackDir, selectPack,
-      summary, summaryLoading, refreshSummary, validation, validationLoading, runValidate,
+      importPack, unloadPack, intentPack, dismissIntent, summary, summaryLoading, refreshSummary, validation, validationLoading, runValidate,
       log, addLog, clearLog, status, busyCount, run, confirmReq, confirm, resolveConfirm,
       toast, showToast, welcomeOpen, openWelcome, closeWelcome,
       appVersion, update, checkForUpdates, installUpdate, skipUpdate, dismissUpdate,

@@ -127,6 +127,57 @@ export function UpdateHost() {
   );
 }
 
+export function PackIntentModal() {
+  const { intentPack, dismissIntent, unloadPack } = useStudio();
+  if (!intentPack) return null;
+  const { name, legacy } = intentPack;
+  return (
+    <Modal
+      title={`What do you want to do with “${name}”?`}
+      onClose={() => dismissIntent("browse")}
+      footer={
+        <>
+          <button className="btn btn-ghost intent-close" onClick={unloadPack} title="Close the pack and return to no pack">
+            Close pack
+          </button>
+          <button
+            className={legacy ? "btn btn-ghost" : "btn btn-primary"}
+            onClick={() => dismissIntent("browse")}
+          >
+            <Icon name="dashboard" size={15} /> Browse &amp; edit
+          </button>
+          <button
+            className={legacy ? "btn btn-primary" : "btn btn-ghost"}
+            onClick={() => dismissIntent("migrate")}
+          >
+            <Icon name="workflow" size={15} /> Migrate to 26.3
+          </button>
+        </>
+      }
+    >
+      <div className="intent-body">
+        {legacy && (
+          <div className="banner-warn small">
+            <Icon name="alert" size={14} /> This looks like a pre-1.13 (1.12) pack — old texture and model layout.
+          </div>
+        )}
+        {legacy ? (
+          <p className="confirm-text">
+            <strong>Migrate to 26.3</strong> converts it into a modern pack in a new folder (recommended — Export and
+            Deploy need the migrated copy). <strong>Browse &amp; edit</strong> opens the folder as it is, which is handy
+            for a quick look or fixing something before migrating.
+          </p>
+        ) : (
+          <p className="confirm-text">
+            <strong>Browse &amp; edit</strong> opens the pack in the studio. <strong>Migrate to 26.3</strong> creates a
+            fresh migrated copy in a new folder; the original is never touched.
+          </p>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 export function WelcomeModal() {
   const { welcomeOpen, closeWelcome, selectPack } = useStudio();
   if (!welcomeOpen) return null;

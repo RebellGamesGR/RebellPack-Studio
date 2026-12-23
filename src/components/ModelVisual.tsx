@@ -1,0 +1,773 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api, joinPath } from "../api";
+import { Icon } from "./Icon";
+
+/* A lightweight visual editor for Minecraft model JSON files.
+   Renders the model's elements (cubes) with their textures in an isometric view and exposes
+   from/to/rotation/faces fields as form inputs instead of raw JSON. */
+
+type Vec3 = [number, number, number];
+
+export type Face = {
+  uv?: number[];
+  texture?: string;
+  rotation?: number;
+  cullface?: string;
+  tintindex?: number;
+};
+
+export type Rotation = { origin?: number[]; axis?: string; angle?: number; rescale?: boolean };
+
+export type ModelElement = {
+  from?: number[];
+  to?: number[];
+  rotation?: Rotation;
+  shade?: boolean;
+  faces?: Record<string, Face>;
+  name?: string;
+};
+
+export type ModelJson = {
+  parent?: string;
+  textures?: Record<string, string>;
+  elements?: ModelElement[];
+  [key: string]: unknown;
+};
+
+const FACES = ["north", "south", "east", "west", "up", "down"] as const;
+type FaceName = (typeof FACES)[number];
+
+const SHADE: Record<FaceName, number> = { up: 0, south: 0.08, east: 0.18, north: 0.14, west: 0.26, down: 0.45 };
+
+const num3 = (v: unknown, fallback: Vec3): Vec3 => {
+  if (Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === "number")) return [v[0], v[1], v[2]];
+  return fallback;
+};
+
+const round = (n: number) => Math.round(n * 1000) / 1000;
+
+function rotatePoint(p: Vec3, rot?: Rotation): Vec3 {
+  if (!rot || !rot.angle) return p;
+  const o = num3(rot.origin, [8, 8, 8]);
+  const axis = rot.axis ?? "y";
+  const a = (-rot.angle * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  let x = p[0] - o[0];
+  let y = p[1] - o[1];
+  let z = p[2] - o[2];
+  if (axis === "x") {
+    const ny = y * c - z * s;
+    const nz = y * s + z * c;
+    y = ny;
+    z = nz;
+  } else if (axis === "z") {
+    const nx = x * c - y * s;
+    const ny = x * s + y * c;
+    x = nx;
+    y = ny;
+  } else {
+    const nx = x * c + z * s;
+    const nz = -x * s + z * c;
+    x = nx;
+    z = nz;
+  }
+  return [x + o[0], y + o[1], z + o[2]];
+}
+
+/** The four corners of each face in UV order: top-left, top-right, bottom-right, bottom-left. */
+function faceCorners(f: Vec3, t: Vec3, face: FaceName): Vec3[] {
+  const [x0, y0, z0] = f;
+  const [x1, y1, z1] = t;
+  switch (face) {
+    case "up":
+      return [
+        [x0, y1, z0],
+        [x0, y1, z1],
+        [x1, y1, z1],
+        [x1, y1, z0],
+      ];
+    case "down":
+      return [
+        [x0, y0, z1],
+        [x1, y0, z1],
+        [x1, y0, z0],
+        [x0, y0, z0],
+      ];
+    case "north":
+      return [
+        [x1, y1, z0],
+        [x0, y1, z0],
+        [x0, y0, z0],
+        [x1, y0, z0],
+      ];
+    case "south":
+      return [
+        [x0, y1, z1],
+        [x1, y1, z1],
+        [x1, y0, z1],
+        [x0, y0, z1],
+      ];
+    case "west":
+      return [
+        [x0, y1, z1],
+        [x0, y1, z0],
+        [x0, y0, z0],
+        [x0, y0, z1],
+      ];
+    case "east":
+      return [
+        [x1, y1, z0],
+        [x1, y1, z1],
+        [x1, y0, z1],
+        [x1, y0, z0],
+      ];
+  }
+}
+
+function defaultUv(f: Vec3, t: Vec3, face: FaceName): [number, number, number, number] {
+  const dx = Math.abs(t[0] - f[0]);
+  const dy = Math.abs(t[1] - f[1]);
+  const dz = Math.abs(t[2] - f[2]);
+  if (face === "up" || face === "down") return [0, 0, dx, dz];
+  if (face === "east" || face === "west") return [0, 0, dz, dy];
+  return [0, 0, dx, dy];
+}
+
+/** Resolve a texture variable to the underlying reference (following "#var" aliases). */
+function resolveRef(textures: Record<string, string>, ref?: string, depth = 0): string | null {
+  if (!ref || depth > 12) return null;
+  if (ref.startsWith("#")) {
+    const next = textures[ref.slice(1)];
+    return next ? resolveRef(textures, next, depth + 1) : null;
+  }
+  return ref;
+}
+
+/** Turn a texture reference ("minecraft:block/oak_planks" / "block/oak_planks") into a pack-relative PNG path. */
+function refToRel(ref: string): string | null {
+  let r = ref.trim();
+  if (r.startsWith("minecraft:")) r = r.slice("minecraft:".length);
+  if (r.includes(":")) return null; // another namespace: not handled here
+  if (r.endsWith(".png")) r = r.slice(0, -4);
+  if (!r) return null;
+  return `assets/minecraft/textures/${r}.png`;
+}
+
+const firstVar = (textures: Record<string, string>, names: string[]): string | null => {
+  for (const n of names) if (n in textures) return `#${n}`;
+  const k = Object.keys(textures)[0];
+  return k ? `#${k}` : null;
+};
+
+/** When the model has no elements of its own (it inherits a parent cube), preview as a full cube. */
+function effectiveElements(model: ModelJson): ModelElement[] {
+  if (model.elements && model.elements.length > 0) return model.elements;
+  const tx = model.textures ?? {};
+  const all = firstVar(tx, ["all"]);
+  const top = firstVar(tx, ["up", "top", "end"]) ?? all;
+  const side = firstVar(tx, ["side", "north", "front"]) ?? all;
+  const bottom = firstVar(tx, ["down", "bottom"]) ?? all;
+  const faces: Record<string, Face> = {};
+  if (top) faces.up = { texture: top };
+  if (bottom) faces.down = { texture: bottom };
+  if (side) {
+    faces.north = { texture: side };
+    faces.south = { texture: side };
+    faces.east = { texture: side };
+    faces.west = { texture: side };
+  }
+  return [{ from: [0, 0, 0], to: [16, 16, 16], faces }];
+}
+
+function imgFromDataUrl(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("decode failed"));
+    img.src = url;
+  });
+}
+
+function drawScene(canvas: HTMLCanvasElement, model: ModelJson, images: Record<string, HTMLImageElement | null>, selected: number | null) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const W = (canvas.width = 600);
+  const H = (canvas.height = 600);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.imageSmoothingEnabled = false;
+
+  // subtle checkerboard so transparent areas read as transparent
+  ctx.fillStyle = "rgba(127,127,127,0.08)";
+  for (let y = 0; y < H; y += 24) for (let x = 0; x < W; x += 24) if (((x + y) / 24) % 2 === 0) ctx.fillRect(x, y, 24, 24);
+
+  const S = 16.5;
+  const cx = W / 2;
+  const cy = H / 2 + 8;
+  const project = (p: Vec3): [number, number] => [cx + (p[0] - p[2]) * 0.866 * S, cy + ((p[0] + p[2]) * 0.5 - p[1]) * S];
+
+  const textures = model.textures ?? {};
+  const els = effectiveElements(model);
+
+  type DrawFace = { pts: [number, number][]; depth: number; img: HTMLImageElement | null; uv: [number, number, number, number]; shade: number; sel: boolean };
+  const draws: DrawFace[] = [];
+
+  els.forEach((el, elIndex) => {
+    const f = num3(el.from, [0, 0, 0]);
+    const t = num3(el.to, [16, 16, 16]);
+    const faces = el.faces ?? {};
+    for (const faceName of FACES) {
+      const face = faces[faceName];
+      if (!face) continue;
+      const corners = faceCorners(f, t, faceName).map((c) => rotatePoint(c, el.rotation));
+      const pts = corners.map(project);
+      const depth = corners.reduce((a, c) => a + c[0] + c[1] + c[2], 0) / 4;
+      let img: HTMLImageElement | null = null;
+      if (face.texture) {
+        const key = face.texture.startsWith("#") ? face.texture.slice(1) : null;
+        // for an alias like "#side", the canvas is keyed by the variable name; also try the resolved var
+        img = (key && images[key]) || null;
+        if (!img && key) {
+          const resolved = resolveRef(textures, face.texture);
+          if (resolved) img = images[resolved] ?? null;
+        }
+      }
+      const uvRaw = Array.isArray(face.uv) && face.uv.length === 4 ? (face.uv as number[]) : defaultUv(f, t, faceName);
+      const uv: [number, number, number, number] = [Math.min(uvRaw[0], uvRaw[2]), Math.min(uvRaw[1], uvRaw[3]), Math.max(uvRaw[0], uvRaw[2]), Math.max(uvRaw[1], uvRaw[3])];
+      draws.push({ pts, depth, img, uv, shade: SHADE[faceName], sel: elIndex === selected });
+    }
+  });
+
+  draws.sort((a, b) => a.depth - b.depth);
+
+  const crop = document.createElement("canvas");
+  const cctx = crop.getContext("2d");
+  for (const d of draws) {
+    const [tl, tr, , bl] = d.pts;
+    let textured = false;
+    if (d.img && cctx && d.img.width > 0 && d.img.height > 0) {
+      const sx = Math.max(0, Math.min(d.img.width - 1, Math.round((d.uv[0] * d.img.width) / 16)));
+      const sy = Math.max(0, Math.min(d.img.height - 1, Math.round((d.uv[1] * d.img.height) / 16)));
+      const ex = Math.max(sx + 1, Math.min(d.img.width, Math.round((d.uv[2] * d.img.width) / 16)));
+      const ey = Math.max(sy + 1, Math.min(d.img.height, Math.round((d.uv[3] * d.img.height) / 16)));
+      const sw = ex - sx;
+      const sh = ey - sy;
+      crop.width = sw;
+      crop.height = sh;
+      cctx.imageSmoothingEnabled = false;
+      cctx.clearRect(0, 0, sw, sh);
+      cctx.drawImage(d.img, sx, sy, sw, sh, 0, 0, sw, sh);
+      // affine map: (0,0)->tl, (sw,0)->tr, (0,sh)->bl
+      const ux = (tr[0] - tl[0]) / sw;
+      const uy = (tr[1] - tl[1]) / sw;
+      const vx = (bl[0] - tl[0]) / sh;
+      const vy = (bl[1] - tl[1]) / sh;
+      ctx.save();
+      ctx.setTransform(ux, uy, vx, vy, tl[0], tl[1]);
+      ctx.drawImage(crop, 0, 0);
+      ctx.restore();
+      textured = true;
+    }
+    // face shading / fallback fill
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.beginPath();
+    ctx.moveTo(d.pts[0][0], d.pts[0][1]);
+    for (let i = 1; i < d.pts.length; i++) ctx.lineTo(d.pts[i][0], d.pts[i][1]);
+    ctx.closePath();
+    if (!textured) {
+      ctx.fillStyle = `rgba(148,163,184,${0.28 - d.shade * 0.25})`;
+      ctx.fill();
+    } else if (d.shade > 0) {
+      ctx.fillStyle = `rgba(0,0,0,${d.shade})`;
+      ctx.fill();
+    }
+    ctx.lineWidth = d.sel ? 2.5 : 1;
+    ctx.strokeStyle = d.sel ? "rgba(245,158,11,0.95)" : "rgba(255,255,255,0.12)";
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (draws.length === 0) {
+    ctx.fillStyle = "rgba(148,163,184,0.8)";
+    ctx.font = "18px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("No faces to show — add a cube or a face texture.", cx, cy);
+  }
+}
+
+function NumInput({
+  value,
+  onChange,
+  step = 0.5,
+  title,
+}: {
+  value: number;
+  onChange: (n: number) => void;
+  step?: number;
+  title?: string;
+}) {
+  return (
+    <input
+      className="mv-num"
+      type="number"
+      step={step}
+      value={Number.isFinite(value) ? value : 0}
+      title={title}
+      onChange={(e) => {
+        const n = parseFloat(e.target.value);
+        if (Number.isFinite(n)) onChange(n);
+      }}
+    />
+  );
+}
+
+export function ModelVisual({
+  value,
+  onChange,
+  packDir,
+  modelRel,
+}: {
+  value: ModelJson;
+  onChange: (next: ModelJson) => void;
+  packDir: string;
+  modelRel?: string;
+}) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const [images, setImages] = useState<Record<string, HTMLImageElement | null>>({});
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cacheRef = useRef<Record<string, HTMLImageElement | null>>({});
+
+  const textures = useMemo(() => value.textures ?? {}, [value]);
+  const elements = value.elements ?? [];
+  const sel = selected !== null && selected < elements.length ? selected : null;
+
+  // resolve each texture variable to a PNG (pack first, vanilla second)
+  const resolvedRefs = useMemo(() => {
+    const out: Record<string, string | null> = {};
+    for (const key of Object.keys(textures)) {
+      const ref = resolveRef(textures, textures[key]);
+      out[key] = ref ? refToRel(ref) : null;
+    }
+    return out;
+  }, [textures]);
+
+  const refsKey = useMemo(() => Object.keys(resolvedRefs).map((k) => `${k}=${resolvedRefs[k] ?? ""}`).join("|"), [resolvedRefs]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const loadedUrls: Record<string, string> = {};
+      const keys = Object.keys(resolvedRefs);
+      for (const key of keys) {
+        const rel = resolvedRefs[key];
+        if (!rel) {
+          continue;
+        }
+        let img: HTMLImageElement | null = cacheRef.current[rel] ?? null;
+        if (!img) {
+          try {
+            const d = await api.loadTexture(joinPath(packDir, rel));
+            img = await imgFromDataUrl(`data:image/png;base64,${d.b64}`);
+          } catch {
+            try {
+              const b64 = await api.vanillaAssetB64(rel);
+              img = await imgFromDataUrl(`data:image/png;base64,${b64}`);
+            } catch {
+              img = null;
+            }
+          }
+          cacheRef.current[rel] = img;
+        }
+        if (img) loadedUrls[key] = img.src;
+      }
+      if (cancelled) return;
+      const byVar: Record<string, HTMLImageElement | null> = {};
+      for (const key of keys) byVar[key] = resolvedRefs[key] ? cacheRef.current[resolvedRefs[key] as string] ?? null : null;
+      // for fallback cubes the face texture may be the ref itself; index both
+      for (const key of keys) {
+        const ref = resolveRef(textures, textures[key]);
+        if (ref && refToRel(ref) === resolvedRefs[key]) byVar[ref] = byVar[key];
+      }
+      setImages(byVar);
+      setUrls(loadedUrls);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refsKey, packDir]);
+
+  // redraw whenever the model, the loaded images or the selection changes
+  useEffect(() => {
+    if (canvasRef.current) drawScene(canvasRef.current, value, images, sel);
+  }, [value, images, sel, urls]);
+
+  useEffect(() => {
+    setSelected(null);
+  }, [modelRel]);
+
+  const update = (patch: Partial<ModelJson>) => onChange({ ...value, ...patch });
+
+  const setTextures = (next: Record<string, string>) => {
+    const copy = { ...next };
+    update({ textures: copy });
+  };
+
+  const renameVar = (oldName: string, newName: string) => {
+    if (oldName === newName || !newName || newName in textures) return;
+    const next: Record<string, string> = {};
+    for (const [k, v] of Object.entries(textures)) next[k === oldName ? newName : k] = v;
+    const els = elements.map((el) => {
+      const faces = el.faces ? { ...el.faces } : undefined;
+      if (faces) {
+        for (const fn of FACES) {
+          const fc = faces[fn];
+          if (fc && fc.texture === `#${oldName}`) faces[fn] = { ...fc, texture: `#${newName}` };
+        }
+      }
+      return { ...el, faces };
+    });
+    onChange({ ...value, textures: next, ...(elements.length ? { elements: els } : {}) });
+  };
+
+  const setVarRef = (key: string, ref: string) => setTextures({ ...textures, [key]: ref });
+
+  const addTextureVar = () => {
+    let i = 1;
+    while (`texture${i}` in textures) i++;
+    setTextures({ ...textures, [`texture${i}`]: "" });
+  };
+
+  const removeTextureVar = (key: string) => {
+    const next = { ...textures };
+    delete next[key];
+    update({ textures: next });
+  };
+
+  const setElements = (els: ModelElement[]) => update({ elements: els });
+
+  const addCube = () => {
+    const def = firstVar(textures, ["all"]) ?? firstVar(textures, ["side", "north", "top", "end", "up"]);
+    const faces: Record<string, Face> = {};
+    if (def) for (const fn of FACES) faces[fn] = { texture: def };
+    const els = [...elements, { from: [0, 0, 0], to: [16, 16, 16], faces } as ModelElement];
+    setElements(els);
+    setSelected(els.length - 1);
+  };
+
+  const duplicateCube = (i: number) => {
+    const els = [...elements];
+    els.splice(i + 1, 0, JSON.parse(JSON.stringify(elements[i])));
+    setElements(els);
+    setSelected(i + 1);
+  };
+
+  const removeCube = (i: number) => {
+    const els = elements.filter((_, idx) => idx !== i);
+    setElements(els);
+    setSelected(null);
+  };
+
+  const patchSelected = (patch: Partial<ModelElement>) => {
+    if (sel === null) return;
+    const els = elements.map((el, i) => (i === sel ? { ...el, ...patch } : el));
+    setElements(els);
+  };
+
+  const setVec = (which: "from" | "to", axis: 0 | 1 | 2, n: number) => {
+    if (sel === null) return;
+    const cur = num3(elements[sel][which], which === "from" ? [0, 0, 0] : [16, 16, 16]);
+    const next: Vec3 = [cur[0], cur[1], cur[2]];
+    next[axis] = n;
+    patchSelected({ [which]: next });
+  };
+
+  const setRotation = (patch: Partial<Rotation>) => {
+    if (sel === null) return;
+    const cur: Rotation = elements[sel].rotation ?? { origin: [8, 8, 8], axis: "y", angle: 0 };
+    const next = { ...cur, ...patch };
+    const hasAny = (next.angle ?? 0) !== 0 || next.rescale;
+    patchSelected({ rotation: hasAny ? next : undefined });
+  };
+
+  const setFace = (faceName: FaceName, patch: Partial<Face> | null) => {
+    if (sel === null) return;
+    const faces = { ...(elements[sel].faces ?? {}) };
+    if (patch === null) delete faces[faceName];
+    else faces[faceName] = { ...(faces[faceName] ?? {}), ...patch };
+    patchSelected({ faces });
+  };
+
+  const setFaceUv = (faceName: FaceName, idx: number, n: number) => {
+    if (sel === null) return;
+    const el = elements[sel];
+    const f = num3(el.from, [0, 0, 0]);
+    const t = num3(el.to, [16, 16, 16]);
+    const cur = elements[sel].faces?.[faceName]?.uv ?? defaultUv(f, t, faceName);
+    const next = [cur[0], cur[1], cur[2], cur[3]];
+    next[idx] = n;
+    setFace(faceName, { uv: next });
+  };
+
+  const clearFaceUv = (faceName: FaceName) => {
+    if (sel === null) return;
+    const faces = { ...(elements[sel].faces ?? {}) };
+    const fc = faces[faceName];
+    if (!fc) return;
+    const copy = { ...fc };
+    delete copy.uv;
+    faces[faceName] = copy;
+    patchSelected({ faces });
+  };
+
+  const varNames = Object.keys(textures);
+  const el = sel !== null ? elements[sel] : null;
+  const fromV = el ? num3(el.from, [0, 0, 0]) : [0, 0, 0];
+  const toV = el ? num3(el.to, [16, 16, 16]) : [16, 16, 16];
+  const rot = el?.rotation;
+
+  return (
+    <div className="mv-wrap">
+      <div className="mv-preview">
+        <div className="preview-stage preview-stage-free mv-stage">
+          <canvas ref={canvasRef} className="model-canvas pixelated mv-canvas" />
+        </div>
+        <div className="muted small mv-hint">
+          Isometric preview of this model's cubes — drag-free, updates as you edit. Select a cube to outline it in
+          amber. {elements.length === 0 ? "No elements of its own: showing a full-cube preview from its textures." : ""}
+        </div>
+      </div>
+
+      <div className="mv-side">
+        <div className="mv-section">
+          <div className="mv-sec-head">
+            <span>
+              Textures <span className="muted small">(variables used by faces as #name)</span>
+            </span>
+            <button className="btn btn-ghost btn-sm" onClick={addTextureVar} title="Add a texture variable">
+              <Icon name="plus" size={13} /> Variable
+            </button>
+          </div>
+          {varNames.length === 0 && <div className="empty-inline small">No textures defined in this file (they may come from its parent).</div>}
+          {varNames.map((key) => (
+            <div className="mv-tex-row" key={key}>
+              <span className="var-thumb">{urls[key] ? <img src={urls[key]} alt="" className="pixelated" /> : null}</span>
+              <input
+                className="mv-key"
+                defaultValue={key}
+                key={`${key}-input`}
+                spellCheck={false}
+                onBlur={(e) => renameVar(key, e.target.value.trim())}
+                title="Variable name"
+              />
+              <input
+                className="mv-ref grow"
+                value={textures[key]}
+                spellCheck={false}
+                placeholder="e.g. block/oak_planks"
+                onChange={(e) => setVarRef(key, e.target.value)}
+                title="Texture path (without assets/minecraft/textures/ and .png)"
+              />
+              <button className="icon-btn" onClick={() => removeTextureVar(key)} title="Remove variable">
+                <Icon name="trash" size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div className="mv-section">
+          <div className="mv-sec-head">
+            <span>Elements {elements.length > 0 && <span className="muted small">({selected === null ? "none selected" : `cube ${sel! + 1} of ${elements.length}`})</span>}</span>
+            <button className="btn btn-ghost btn-sm" onClick={addCube} title="Add a 16×16×16 cube">
+              <Icon name="plus" size={13} /> Cube
+            </button>
+          </div>
+          {elements.length === 0 ? (
+            <div className="empty-inline small">
+              This model has no geometry of its own (likely inherits from its parent). Add a cube to start shaping it.
+            </div>
+          ) : (
+            <div className="mv-el-list">
+              {elements.map((e, i) => {
+                const f = num3(e.from, [0, 0, 0]);
+                const t = num3(e.to, [16, 16, 16]);
+                return (
+                  <div key={i} className={`mv-el-row ${sel === i ? "active" : ""}`}>
+                    <button className="mv-el-main" onClick={() => setSelected(sel === i ? null : i)} title="Edit this cube">
+                      <span className="mono small">
+                        {f.map(round).join(", ")} → {t.map(round).join(", ")}
+                      </span>
+                    </button>
+                    <button className="icon-btn" onClick={() => duplicateCube(i)} title="Duplicate cube">
+                      <Icon name="plus" size={13} />
+                    </button>
+                    <button className="icon-btn" onClick={() => removeCube(i)} title="Delete cube">
+                      <Icon name="trash" size={13} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {el && (
+          <>
+            <div className="mv-section">
+              <div className="mv-sec-head">
+                <span>Cube {sel! + 1} — coordinates (0–16)</span>
+              </div>
+              <div className="mv-vec-row">
+                <span className="mv-label">From</span>
+                {[0, 1, 2].map((a) => (
+                  <label key={a} className="mv-vec-cell">
+                    <span className="muted small">{"XYZ"[a]}</span>
+                    <NumInput value={fromV[a]} onChange={(n) => setVec("from", a as 0 | 1 | 2, n)} title={`from ${"XYZ"[a]}`} />
+                  </label>
+                ))}
+              </div>
+              <div className="mv-vec-row">
+                <span className="mv-label">To</span>
+                {[0, 1, 2].map((a) => (
+                  <label key={a} className="mv-vec-cell">
+                    <span className="muted small">{"XYZ"[a]}</span>
+                    <NumInput value={toV[a]} onChange={(n) => setVec("to", a as 0 | 1 | 2, n)} title={`to ${"XYZ"[a]}`} />
+                  </label>
+                ))}
+              </div>
+              <div className="mv-vec-row mv-rot-row">
+                <span className="mv-label">Rotation</span>
+                <select
+                  className="mv-select"
+                  value={rot?.axis ?? "y"}
+                  onChange={(e) => setRotation({ axis: e.target.value, angle: rot?.angle ?? 22.5 })}
+                  title="Rotation axis"
+                >
+                  <option value="x">X</option>
+                  <option value="y">Y</option>
+                  <option value="z">Z</option>
+                </select>
+                <NumInput value={rot?.angle ?? 0} step={1} onChange={(n) => setRotation({ angle: n })} title="Angle in degrees" />
+                <span className="muted small">deg</span>
+                <span className="muted small mv-origin">
+                  origin{" "}
+                  {[0, 1, 2].map((a) => (
+                    <NumInput
+                      key={a}
+                      value={num3(rot?.origin, [8, 8, 8])[a]}
+                      onChange={(n) => {
+                        const o = num3(rot?.origin, [8, 8, 8]);
+                        const next: Vec3 = [o[0], o[1], o[2]];
+                        next[a] = n;
+                        setRotation({ origin: next });
+                      }}
+                      title={`rotation origin ${"XYZ"[a]}`}
+                    />
+                  ))}
+                </span>
+              </div>
+              <label className="checkbox small">
+                <input
+                  type="checkbox"
+                  checked={el.shade !== false}
+                  onChange={(e) => patchSelected({ shade: e.target.checked })}
+                />
+                <span>Shade (darken faces facing away from light)</span>
+              </label>
+            </div>
+
+            <div className="mv-section">
+              <div className="mv-sec-head">
+                <span>Faces</span>
+                <span className="muted small">texture · UV (blank = auto)</span>
+              </div>
+              <div className="mv-faces">
+                {FACES.map((fn) => {
+                  const fc = el.faces?.[fn];
+                  const on = Boolean(fc);
+                  const f = num3(el.from, [0, 0, 0]);
+                  const t = num3(el.to, [16, 16, 16]);
+                  const defUv = defaultUv(f, t, fn);
+                  const uv = fc?.uv && fc.uv.length === 4 ? fc.uv : null;
+                  return (
+                    <div className={`mv-face-row ${on ? "" : "off"}`} key={fn}>
+                      <label className="checkbox mv-face-on" title="Show this face">
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          onChange={(e) =>
+                            setFace(
+                              fn,
+                              e.target.checked
+                                ? { texture: firstVar(textures, ["all", "side", "top", "up"]) ?? (varNames[0] ? `#${varNames[0]}` : undefined) }
+                                : null,
+                            )
+                          }
+                        />
+                        <span className="mono small">{fn}</span>
+                      </label>
+                      {on && (
+                        <>
+                          <select
+                            className="mv-select mv-face-tex"
+                            value={fc?.texture ?? ""}
+                            onChange={(e) => setFace(fn, { texture: e.target.value || undefined })}
+                            title="Texture variable"
+                          >
+                            <option value="">(none)</option>
+                            {varNames.map((v) => (
+                              <option key={v} value={`#${v}`}>
+                                #{v}
+                              </option>
+                            ))}
+                          </select>
+                          {[0, 1, 2, 3].map((i) => (
+                            <input
+                              key={i}
+                              className="mv-num mv-uv"
+                              type="number"
+                              step={0.5}
+                              value={uv ? uv[i] : ""}
+                              placeholder={String(round(defUv[i]))}
+                              onChange={(e) => {
+                                const n = parseFloat(e.target.value);
+                                if (!Number.isFinite(n)) return;
+                                setFaceUv(fn, i, n);
+                              }}
+                              title={`UV ${["u1", "v1", "u2", "v2"][i]}`}
+                            />
+                          ))}
+                          {uv && (
+                            <button className="icon-btn" onClick={() => clearFaceUv(fn)} title="Reset UV to the cube's own size">
+                              <Icon name="refresh" size={12} />
+                            </button>
+                          )}
+                          <select
+                            className="mv-select mv-face-cull"
+                            value={fc?.cullface ?? ""}
+                            onChange={(e) => setFace(fn, { cullface: e.target.value || undefined })}
+                            title="Cullface"
+                          >
+                            <option value="">cull: —</option>
+                            {FACES.map((c) => (
+                              <option key={c} value={c}>
+                                cull: {c}
+                              </option>
+                            ))}
+                          </select>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

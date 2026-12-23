@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, baseName } from "./api";
 import { Icon, type IconName } from "./components/Icon";
-import { ConfirmHost, ToastHost, UpdateHost, WelcomeModal } from "./components/Overlays";
+import { ConfirmHost, PackIntentModal, ToastHost, UpdateHost, WelcomeModal } from "./components/Overlays";
 import About from "./pages/About";
 import Backups from "./pages/Backups";
 import Dashboard from "./pages/Dashboard";
@@ -121,7 +121,7 @@ function renderPage(page: PageId) {
 }
 
 function Shell() {
-  const { page, navigate, packDir, setPackDir, selectPack, dark, toggleTheme, status, busy, summary, appVersion, update, checkForUpdates, addLog, showToast } = useStudio();
+  const { page, navigate, packDir, importPack, unloadPack, selectPack, dark, toggleTheme, status, busy, summary, appVersion, update, checkForUpdates, addLog, showToast } = useStudio();
   const meta = META[page];
 
   // Drag & drop a pack folder (or ZIP) onto the window.
@@ -135,13 +135,12 @@ function Shell() {
           api
             .unpackZip(path)
             .then((dir) => {
-              setPackDir(dir);
-              showToast(`Unpacked and selected ${baseName(dir)}`, "ok");
+              importPack(dir);
+              showToast(`Unpacked ${baseName(dir)}`, "ok");
             })
             .catch((e) => addLog(`Could not unpack ${path}: ${String(e)}`, "error"));
         } else {
-          setPackDir(path);
-          showToast(`Selected ${baseName(path)}`, "ok");
+          importPack(path);
           addLog(`Dropped pack folder: ${path}`, "cmd");
         }
       })
@@ -152,7 +151,7 @@ function Shell() {
     return () => {
       if (unlisten) unlisten();
     };
-  }, [setPackDir, addLog, showToast]);
+  }, [importPack, addLog, showToast]);
 
   return (
     <div className="app">
@@ -228,6 +227,11 @@ function Shell() {
               </span>
               <Icon name="chevron" size={14} className="pack-chip-arrow" />
             </button>
+            {packDir && (
+              <button className="icon-btn" onClick={unloadPack} title="Close the pack (unload it from the studio)">
+                <Icon name="close" size={18} />
+              </button>
+            )}
             <button className="icon-btn" onClick={toggleTheme} title={dark ? "Switch to light mode" : "Switch to dark mode"}>
               <Icon name={dark ? "sun" : "moon"} size={18} />
             </button>
@@ -249,6 +253,7 @@ function Shell() {
       <ConfirmHost />
       <ToastHost />
       <UpdateHost />
+      <PackIntentModal />
       <WelcomeModal />
     </div>
   );

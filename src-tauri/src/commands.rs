@@ -335,6 +335,12 @@ pub fn deploy_pack(resourcepacks_dir: String, zip_path: String) -> Result<String
     launchers::deploy_pack(&resourcepacks_dir, &zip_path)
 }
 
+/// True when the pack looks like an un-migrated pre-1.13 (1.12-era) pack.
+#[tauri::command]
+pub fn pack_is_legacy(pack_dir: String) -> bool {
+    export::is_legacy_pack(std::path::Path::new(&crate::fsutil::trimmed(&pack_dir)))
+}
+
 /// Resolve a user-picked folder (resourcepacks, game folder, instance root, …) to its resourcepacks path.
 #[tauri::command]
 pub fn resolve_resourcepacks(path: String) -> String {

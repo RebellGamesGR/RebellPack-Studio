@@ -40,6 +40,7 @@ pub fn run() {
             commands::validate_pack,
             commands::migrate_pack,
             commands::export_pack,
+            commands::pack_is_legacy,
             commands::repair_pack,
             commands::diff_packs,
             commands::list_backups,
