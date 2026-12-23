@@ -1,6 +1,6 @@
 import { baseName } from "./api";
 import { Icon, type IconName } from "./components/Icon";
-import { ConfirmHost, ToastHost, WelcomeModal } from "./components/Overlays";
+import { ConfirmHost, ToastHost, UpdateHost, WelcomeModal } from "./components/Overlays";
 import About from "./pages/About";
 import Backups from "./pages/Backups";
 import Dashboard from "./pages/Dashboard";
@@ -94,7 +94,7 @@ function renderPage(page: PageId) {
 }
 
 function Shell() {
-  const { page, navigate, packDir, selectPack, dark, toggleTheme, status, busy, summary } = useStudio();
+  const { page, navigate, packDir, selectPack, dark, toggleTheme, status, busy, summary, appVersion, update, checkForUpdates } = useStudio();
   const meta = META[page];
 
   return (
@@ -131,11 +131,26 @@ function Shell() {
         </nav>
 
         <div className="sidebar-foot">
+          <button
+            className={`theme-toggle sidebar-update ${update.status === "available" ? "update-ready" : ""}`}
+            onClick={() => void checkForUpdates(false)}
+            disabled={update.status === "checking" || update.status === "downloading" || update.status === "installing"}
+            title="Check GitHub Releases for a newer version"
+          >
+            {update.status === "checking" ? <span className="spinner" /> : <Icon name="download" size={16} />}
+            <span>
+              {update.status === "checking"
+                ? "Checking for updates…"
+                : update.status === "available"
+                  ? `Update available — v${update.version}`
+                  : "Check for updates"}
+            </span>
+          </button>
           <button className="theme-toggle" onClick={toggleTheme} title="Switch theme">
             <Icon name={dark ? "sun" : "moon"} size={16} />
             <span>{dark ? "Light mode" : "Dark mode"}</span>
           </button>
-          <div className="sidebar-version">v2.0.0 · Tauri 2 · Rust</div>
+          <div className="sidebar-version">{appVersion ? `v${appVersion}` : "RebellPack Studio"} · Tauri 2 · Rust</div>
         </div>
       </aside>
 
@@ -169,13 +184,14 @@ function Shell() {
           <span className="status-text ellipsis">{status}</span>
           <span className="status-right">
             {packDir ? `${summary?.name || baseName(packDir)} · ` : ""}
-            RebellPack Studio 2.0.0
+            RebellPack Studio{appVersion ? ` ${appVersion}` : ""}
           </span>
         </footer>
       </div>
 
       <ConfirmHost />
       <ToastHost />
+      <UpdateHost />
       <WelcomeModal />
     </div>
   );

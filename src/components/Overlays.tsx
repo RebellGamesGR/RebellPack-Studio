@@ -40,6 +40,90 @@ export function ToastHost() {
   );
 }
 
+export function UpdateHost() {
+  const { update, appVersion, installUpdate, dismissUpdate } = useStudio();
+  const busy = update.status === "downloading" || update.status === "installing";
+  const visible =
+    update.status === "available" ||
+    update.status === "downloading" ||
+    update.status === "installing" ||
+    (update.status === "error" && Boolean(update.version));
+  if (!visible) return null;
+
+  const pct = update.progress;
+  const progressText =
+    update.status === "installing"
+      ? "Installing…"
+      : pct === null || pct === undefined
+        ? "Downloading…"
+        : `Downloading… ${pct}%`;
+
+  return (
+    <Modal
+      title={update.status === "error" ? "Update failed" : `Update available — v${update.version}`}
+      onClose={busy ? undefined : dismissUpdate}
+      footer={
+        busy ? (
+          <button className="btn btn-primary" disabled>
+            {progressText}
+          </button>
+        ) : update.status === "error" ? (
+          <>
+            <button className="btn btn-ghost" onClick={dismissUpdate}>
+              Close
+            </button>
+            <button className="btn btn-primary" onClick={() => void installUpdate()}>
+              <Icon name="download" size={15} /> Try again
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="btn btn-ghost" onClick={dismissUpdate}>
+              Later
+            </button>
+            <button className="btn btn-primary" onClick={() => void installUpdate()}>
+              <Icon name="download" size={15} /> Install update
+            </button>
+          </>
+        )
+      }
+    >
+      <div className="update-flow">
+        <div className="update-versions">
+          <span className="update-ver">v{appVersion || "?"}</span>
+          <Icon name="chevron" size={15} />
+          <span className="update-ver update-ver-new">v{update.version}</span>
+        </div>
+        {update.status === "error" ? (
+          <p className="update-error">{update.error}</p>
+        ) : (
+          <>
+            {update.notes && update.notes.trim() && <div className="update-notes">{update.notes}</div>}
+            {busy && (
+              <div className="update-progress">
+                <div className="progress-track">
+                  <div className="progress-fill" style={{ width: `${pct ?? 15}%` }} />
+                </div>
+                <p className="update-hint">
+                  {update.status === "installing"
+                    ? "The installer is running — the app restarts by itself when it finishes."
+                    : "Downloading the update from GitHub Releases…"}
+                </p>
+              </div>
+            )}
+            {!busy && (
+              <p className="update-hint">
+                The update is downloaded from GitHub Releases, verified with the app's signature key and installed over the
+                current version. Your packs and settings are not touched.
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 export function WelcomeModal() {
   const { welcomeOpen, closeWelcome, selectPack } = useStudio();
   if (!welcomeOpen) return null;

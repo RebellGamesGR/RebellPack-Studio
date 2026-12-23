@@ -2,6 +2,27 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] — 2026-12-23
+
+### Added
+
+- **Automatic updates from GitHub Releases.** The studio now uses the Tauri updater plugin: a couple of seconds after
+  start (and any time from the sidebar's **Check for updates** button or the **Updates** card on the About page) it
+  fetches `latest.json` from the newest GitHub release, compares versions, shows the release notes, downloads the signed
+  updater package, verifies its signature with the public key embedded in the app and installs it over the current
+  version. The app restarts into the new version; packs and settings are untouched.
+- **Updates settings** — the automatic check on startup can be switched off in About
+  (`auto_check_updates`, stored in the shared config file).
+- **Dynamic version display** — sidebar, status bar and About read the version from the running binary.
+- Release assets now include the signed `*.nsis.zip` updater package and the `latest.json` manifest served by the
+  updater endpoint.
+
+### Notes
+
+- Automatic updates start with v2.1.0. v2.0.0 was published before the updater existed and must be replaced by
+  installing v2.1.0 once; every later version updates itself.
+- The portable ZIP does not self-update (install the new portable build by hand).
+
 ## [2.0.0] — 2026-12-23
 
 First public release: the Tauri v2 / Rust rewrite of the original Python/Tkinter studio, with every tool from the
@@ -51,3 +72,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
   binary at compile time, so the app has no runtime data folder to lose.
 
 [2.0.0]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.0.0
+[2.1.0]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.1.0

@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { api, baseName, errText, pickFolder, type Config, type PackSummary, type ValidateResult } from "./api";
+import { check, type Update } from "@tauri-apps/plugin-updater";
+import { relaunch } from "@tauri-apps/plugin-process";
+import { api, baseName, errText, getAppVersion, pickFolder, type Config, type PackSummary, type ValidateResult } from "./api";
 
 export type PageId =
   | "dashboard"
@@ -31,7 +33,18 @@ export type ConfirmOptions = {
 export type ToastKind = "ok" | "error" | "info";
 export type Toast = { id: number; text: string; kind: ToastKind };
 
-const DEFAULT_CONFIG: Config = { last_pack: "", dark_mode: true, welcome_seen: false };
+export type UpdateStatus = "idle" | "checking" | "available" | "downloading" | "installing" | "uptodate" | "error";
+export type UpdateInfo = {
+  status: UpdateStatus;
+  version?: string;
+  notes?: string;
+  date?: string;
+  /** Download progress in percent, or null when the server sent no content length. */
+  progress?: number | null;
+  error?: string;
+};
+
+const DEFAULT_CONFIG: Config = { last_pack: "", dark_mode: true, welcome_seen: false, auto_check_updates: true };
 
 type StudioContextValue = {
   page: PageId;
@@ -73,6 +86,12 @@ type StudioContextValue = {
   welcomeOpen: boolean;
   openWelcome: () => void;
   closeWelcome: () => void;
+
+  appVersion: string;
+  update: UpdateInfo;
+  checkForUpdates: (silent?: boolean) => Promise<void>;
+  installUpdate: () => Promise<void>;
+  dismissUpdate: () => void;
 };
 
 const StudioContext = createContext<StudioContextValue | null>(null);
@@ -95,12 +114,17 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const [confirmReq, setConfirmReq] = useState<ConfirmOptions | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [appVersion, setAppVersion] = useState("");
+  const [update, setUpdate] = useState<UpdateInfo>({ status: "idle" });
 
   const idRef = useRef(1);
   const configRef = useRef<Config | null>(null);
   const packDirRef = useRef("");
   const confirmResolver = useRef<((ok: boolean) => void) | null>(null);
   const toastTimer = useRef<number | null>(null);
+  const updateRef = useRef<Update | null>(null);
+  const autoCheckedRef = useRef(false);
+  const appVersionRef = useRef("");
 
   const addLog = useCallback((text: string, kind: LogKind = "info") => {
     const line: LogLine = { id: idRef.current++, time: clock(), kind, text };
@@ -312,6 +336,101 @@ export function StudioProvider({ children }: { children: ReactNode }) {
 
   const clearLog = useCallback(() => setLog([]), []);
 
+  // ---- app version + updates (GitHub Releases updater) ----
+  useEffect(() => {
+    getAppVersion().then((v) => {
+      appVersionRef.current = v;
+      setAppVersion(v);
+    });
+  }, []);
+
+  const checkForUpdates = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setUpdate((prev) => (prev.status === "downloading" || prev.status === "installing" ? prev : { status: "checking" }));
+        setStatus("Checking for updates…");
+      }
+      try {
+        const found = await check();
+        if (found) {
+          updateRef.current = found;
+          setUpdate({ status: "available", version: found.version, notes: found.body ?? "", date: found.date });
+          addLog(`Update available: v${found.version}`, "info");
+          if (!silent) setStatus(`Update available: v${found.version}`);
+        } else {
+          updateRef.current = null;
+          setUpdate({ status: "uptodate" });
+          if (!silent) {
+            setStatus(`Up to date — v${appVersionRef.current || "?"} is the latest version`);
+            showToast("You're on the latest version", "ok");
+          }
+        }
+      } catch (e) {
+        const msg = errText(e);
+        if (silent) {
+          setUpdate((prev) => (prev.status === "checking" ? { status: "idle" } : prev));
+        } else {
+          setUpdate({ status: "error", error: msg });
+          setStatus("Update check failed");
+          showToast(`Update check failed: ${msg}`, "error");
+        }
+      }
+    },
+    [addLog, setStatus, showToast],
+  );
+
+  const installUpdate = useCallback(async () => {
+    const found = updateRef.current;
+    if (!found) return;
+    setUpdate((prev) => ({ ...prev, status: "downloading", progress: 0 }));
+    setStatus(`Downloading update v${found.version}…`);
+    let total = 0;
+    let done = 0;
+    try {
+      await found.downloadAndInstall((event) => {
+        if (event.event === "Started") {
+          total = event.data.contentLength ?? 0;
+        } else if (event.event === "Progress") {
+          done += event.data.chunkLength;
+          const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null;
+          setUpdate((prev) => ({ ...prev, status: "downloading", progress: pct }));
+        } else if (event.event === "Finished") {
+          setUpdate((prev) => ({ ...prev, status: "installing", progress: 100 }));
+        }
+      });
+      addLog(`Update v${found.version} installed — restarting`, "ok");
+      setStatus(`Update installed — restarting to v${found.version}`);
+      try {
+        await relaunch();
+      } catch {
+        /* on Windows the installer may already have restarted the app */
+      }
+    } catch (e) {
+      const msg = errText(e);
+      addLog(`Update failed: ${msg}`, "error");
+      setUpdate({ status: "error", version: found.version, error: msg });
+      setStatus("Update failed");
+      showToast(`Update failed: ${msg}`, "error");
+    }
+  }, [addLog, setStatus, showToast]);
+
+  const dismissUpdate = useCallback(() => {
+    updateRef.current?.close().catch(() => undefined);
+    updateRef.current = null;
+    setUpdate({ status: "idle" });
+  }, []);
+
+  // Silent check a couple of seconds after startup (once), unless disabled in settings.
+  const configLoaded = config !== null;
+  useEffect(() => {
+    if (!configLoaded || autoCheckedRef.current) return;
+    autoCheckedRef.current = true;
+    if (configRef.current?.auto_check_updates === false) return;
+    window.setTimeout(() => {
+      void checkForUpdates(true);
+    }, 2000);
+  }, [configLoaded, checkForUpdates]);
+
   const value = useMemo<StudioContextValue>(
     () => ({
       page,
@@ -344,12 +463,18 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       welcomeOpen,
       openWelcome,
       closeWelcome,
+      appVersion,
+      update,
+      checkForUpdates,
+      installUpdate,
+      dismissUpdate,
     }),
     [
       page, navigate, config, updateConfig, dark, toggleTheme, packDir, setPackDir, selectPack,
       summary, summaryLoading, refreshSummary, validation, validationLoading, runValidate,
       log, addLog, clearLog, status, busyCount, run, confirmReq, confirm, resolveConfirm,
       toast, showToast, welcomeOpen, openWelcome, closeWelcome,
+      appVersion, update, checkForUpdates, installUpdate, dismissUpdate,
     ],
   );
 

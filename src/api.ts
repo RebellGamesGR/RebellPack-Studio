@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import { open } from "@tauri-apps/plugin-dialog";
 
 // ---------- Types mirrored from the Rust structs ----------
@@ -7,6 +8,7 @@ export type Config = {
   last_pack: string;
   dark_mode: boolean;
   welcome_seen: boolean;
+  auto_check_updates: boolean;
 };
 
 export type Issue = {
@@ -147,7 +149,15 @@ export const api = {
   openUrl: (url: string) => invoke<void>("open_url", { url }),
 };
 
-// ---------- Dialogs ----------
+// ---------- App / dialogs ----------
+
+export async function getAppVersion(): Promise<string> {
+  try {
+    return await getVersion();
+  } catch {
+    return "";
+  }
+}
 
 export async function pickFolder(title: string): Promise<string | null> {
   const res = await open({ directory: true, multiple: false, title });

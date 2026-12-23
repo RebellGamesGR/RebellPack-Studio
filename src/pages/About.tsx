@@ -13,7 +13,8 @@ const FEATURES = [
 ];
 
 export default function About() {
-  const { openWelcome, navigate } = useStudio();
+  const { openWelcome, navigate, appVersion, update, checkForUpdates, config, updateConfig } = useStudio();
+  const checking = update.status === "checking" || update.status === "downloading" || update.status === "installing";
   return (
     <div className="page">
       <div className="card about-hero">
@@ -22,7 +23,7 @@ export default function About() {
         </div>
         <div>
           <h2>RebellPack Studio</h2>
-          <p className="muted">Version 2.0.0 — Tauri 2 · React 19 · Rust backend</p>
+          <p className="muted">Version {appVersion || "…"} — Tauri 2 · React 19 · Rust backend</p>
           <p className="about-desc">
             A workflow-oriented Minecraft resource pack toolkit. The Python/Tkinter studio remains in the original
             RebellPack folder as a fallback; this Rust build replaces it tool by tool with the same shared rename
@@ -73,6 +74,53 @@ export default function About() {
             the same file the Python tools read, so both studios stay in step.
           </p>
         </div>
+      </div>
+
+      <div className="card">
+        <div className="card-head">
+          <div>
+            <h3>Updates</h3>
+            <p className="muted">
+              New versions are published on GitHub Releases. The studio reads the release's <span className="mono">latest.json</span>,
+              verifies the download with its built-in signature key and installs it over the current version — packs and settings stay untouched.
+            </p>
+          </div>
+          <div className="head-actions">
+            <button className="btn btn-primary" onClick={() => void checkForUpdates(false)} disabled={checking}>
+              <Icon name="refresh" size={15} /> {checking ? "Checking…" : "Check for updates"}
+            </button>
+          </div>
+        </div>
+        <p className="update-about-line">
+          {update.status === "available" && (
+            <>
+              <Icon name="download" size={15} /> <strong>v{update.version}</strong> is available — current version is v{appVersion || "?"}.
+            </>
+          )}
+          {update.status === "uptodate" && (
+            <>
+              <Icon name="check" size={15} /> You're on the latest version (v{appVersion || "?"}).
+            </>
+          )}
+          {update.status === "error" && (
+            <>
+              <Icon name="alert" size={15} /> Last check failed: {update.error}
+            </>
+          )}
+          {(update.status === "idle" || update.status === "checking") && (
+            <>
+              <Icon name="info" size={15} /> Current version v{appVersion || "?"}.
+            </>
+          )}
+        </p>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={config?.auto_check_updates !== false}
+            onChange={(e) => updateConfig({ auto_check_updates: e.target.checked })}
+          />
+          <span>Check for updates automatically when the studio starts</span>
+        </label>
       </div>
     </div>
   );
