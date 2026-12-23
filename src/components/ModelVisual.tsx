@@ -34,6 +34,21 @@ export type ModelJson = {
   [key: string]: unknown;
 };
 
+type ParentGeometry = {
+  /** Elements inherited from the nearest ancestor that defines geometry (block/stairs, door_bottom_left…). */
+  elements: ModelElement[] | null;
+  /** Texture variables inherited from ancestors (own variables override these). */
+  inherited: Record<string, string>;
+  /** Name of the ancestor the geometry came from, e.g. "block/stairs". */
+  from: string | null;
+};
+
+function splitModelRef(ref: string): { ns: string; path: string } {
+  const i = ref.indexOf(":");
+  if (i > 0) return { ns: ref.slice(0, i), path: ref.slice(i + 1) };
+  return { ns: "minecraft", path: ref };
+}
+
 const FACES = ["north", "south", "east", "west", "up", "down"] as const;
 type FaceName = (typeof FACES)[number];
 
@@ -208,6 +223,24 @@ function drawScene(canvas: HTMLCanvasElement, model: ModelJson, images: Record<s
   const project = (p: Vec3): [number, number] => [cx + (p[0] - p[2]) * 0.866 * S, cy + ((p[0] + p[2]) * 0.5 - p[1]) * S];
 
   const textures = model.textures ?? {};
+  const ownEls = model.elements ?? [];
+  const isFlatItem =
+    ownEls.length === 0 &&
+    ("layer0" in textures || (typeof model.parent === "string" && model.parent.startsWith("builtin/")));
+  if (isFlatItem) {
+    // item sprite models (parent builtin/generated or a layer0 texture) are flat 2D images, not cubes
+    const img = images["layer0"] ?? images[Object.keys(textures).find((k) => images[k]) ?? ""] ?? null;
+    if (img) {
+      const s = 400;
+      ctx.drawImage(img, (W - s) / 2, (H - s) / 2, s, s);
+    } else {
+      ctx.fillStyle = "rgba(148,163,184,0.85)";
+      ctx.font = "18px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Flat item sprite — texture could not be loaded", W / 2, H / 2);
+    }
+    return;
+  }
   const els = effectiveElements(model);
 
   type DrawFace = { pts: [number, number][]; depth: number; img: HTMLImageElement | null; uv: [number, number, number, number]; shade: number; sel: boolean };
@@ -340,9 +373,63 @@ export function ModelVisual({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const cacheRef = useRef<Record<string, HTMLImageElement | null>>({});
 
-  const textures = useMemo(() => value.textures ?? {}, [value]);
+  const ownTextures = useMemo(() => (value.textures ?? {}) as Record<string, string>, [value]);
   const elements = value.elements ?? [];
   const sel = selected !== null && selected < elements.length ? selected : null;
+
+  // Modern block models keep their geometry in a parent (`block/stairs`, `block/door_bottom_left`, …):
+  // follow the parent chain (pack first, then the vanilla jar) so the preview shows the real shape.
+  const [parentGeo, setParentGeo] = useState<ParentGeometry>({ elements: null, inherited: {}, from: null });
+  const parentKey = typeof value.parent === "string" ? value.parent : "";
+  useEffect(() => {
+    let cancelled = false;
+    if (!parentKey) {
+      setParentGeo({ elements: null, inherited: {}, from: null });
+      return;
+    }
+    (async () => {
+      const inherited: Record<string, string> = {};
+      let chainElements: ModelElement[] | null = null;
+      let from: string | null = null;
+      let parent: string | undefined = parentKey;
+      let depth = 0;
+      while (parent && depth < 16 && !parent.startsWith("builtin/")) {
+        depth++;
+        const { ns, path } = splitModelRef(parent);
+        const rel = `assets/${ns}/models/${path}.json`;
+        try {
+          const src = await api.readModelSource(packDir, rel);
+          const pj = JSON.parse(src.text) as ModelJson;
+          for (const [k, v] of Object.entries(pj.textures ?? {})) inherited[k] = v as string;
+          if (Array.isArray(pj.elements) && pj.elements.length > 0) {
+            chainElements = pj.elements as ModelElement[];
+            from = path;
+            break;
+          }
+          parent = typeof pj.parent === "string" ? pj.parent : undefined;
+        } catch {
+          break;
+        }
+      }
+      if (!cancelled) setParentGeo({ elements: chainElements, inherited, from });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [packDir, modelRel, parentKey]);
+
+  // merged variables: own definitions win over inherited ones
+  const textures = useMemo(() => ({ ...parentGeo.inherited, ...ownTextures }), [parentGeo.inherited, ownTextures]);
+  const ownVarCount = Object.keys(ownTextures).length;
+  const inheritedEntries = useMemo(
+    () => Object.entries(parentGeo.inherited).filter(([k]) => !(k in ownTextures)),
+    [parentGeo.inherited, ownTextures],
+  );
+  // what the canvas renders: own elements when the file has them, otherwise the parent's geometry
+  const renderModel = useMemo<ModelJson>(() => {
+    if (elements.length > 0) return { ...value, textures };
+    return { ...value, textures, elements: parentGeo.elements ?? [] };
+  }, [value, textures, elements.length, parentGeo.elements]);
 
   // resolve each texture variable to a PNG (pack first, vanilla second)
   const resolvedRefs = useMemo(() => {
@@ -400,10 +487,10 @@ export function ModelVisual({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refsKey, packDir]);
 
-  // redraw whenever the model, the loaded images or the selection changes
+  // redraw whenever the model (incl. inherited geometry), the loaded images or the selection changes
   useEffect(() => {
-    if (canvasRef.current) drawScene(canvasRef.current, value, images, sel);
-  }, [value, images, sel, urls]);
+    if (canvasRef.current) drawScene(canvasRef.current, renderModel, images, sel);
+  }, [renderModel, images, sel, urls]);
 
   useEffect(() => {
     setSelected(null);
@@ -419,7 +506,7 @@ export function ModelVisual({
   const renameVar = (oldName: string, newName: string) => {
     if (oldName === newName || !newName || newName in textures) return;
     const next: Record<string, string> = {};
-    for (const [k, v] of Object.entries(textures)) next[k === oldName ? newName : k] = v;
+    for (const [k, v] of Object.entries(ownTextures)) next[k === oldName ? newName : k] = v;
     const els = elements.map((el) => {
       const faces = el.faces ? { ...el.faces } : undefined;
       if (faces) {
@@ -433,16 +520,16 @@ export function ModelVisual({
     onChange({ ...value, textures: next, ...(elements.length ? { elements: els } : {}) });
   };
 
-  const setVarRef = (key: string, ref: string) => setTextures({ ...textures, [key]: ref });
+  const setVarRef = (key: string, ref: string) => setTextures({ ...ownTextures, [key]: ref });
 
   const addTextureVar = () => {
     let i = 1;
     while (`texture${i}` in textures) i++;
-    setTextures({ ...textures, [`texture${i}`]: "" });
+    setTextures({ ...ownTextures, [`texture${i}`]: "" });
   };
 
   const removeTextureVar = (key: string) => {
-    const next = { ...textures };
+    const next = { ...ownTextures };
     delete next[key];
     update({ textures: next });
   };
@@ -537,7 +624,14 @@ export function ModelVisual({
         </div>
         <div className="muted small mv-hint">
           Isometric preview of this model's cubes — drag-free, updates as you edit. Select a cube to outline it in
-          amber. {elements.length === 0 ? "No elements of its own: showing a full-cube preview from its textures." : ""}
+          amber.{" "}
+          {elements.length === 0
+            ? parentGeo.elements
+              ? `No elements of its own: showing the geometry inherited from ${parentGeo.from} (${parentGeo.elements.length} element(s)) with this model's textures.`
+              : "layer0" in textures || (typeof value.parent === "string" && (value.parent.startsWith("builtin/") || value.parent.endsWith("item/generated")))
+                ? "Flat item sprite (layer0 texture / builtin/generated): shown as a flat 2D image."
+                : "No elements of its own or in its parents: showing a full-cube preview from its textures."
+            : ""}
         </div>
       </div>
 
@@ -551,7 +645,14 @@ export function ModelVisual({
               <Icon name="plus" size={13} /> Variable
             </button>
           </div>
-          {varNames.length === 0 && <div className="empty-inline small">No textures defined in this file (they may come from its parent).</div>}
+          {ownVarCount === 0 && inheritedEntries.length === 0 && (
+            <div className="empty-inline small">No textures defined in this file (they may come from its parent).</div>
+          )}
+          {ownVarCount === 0 && inheritedEntries.length > 0 && (
+            <div className="empty-inline small">
+              This file defines no textures of its own — they are inherited from its parent:
+            </div>
+          )}
           {varNames.map((key) => (
             <div className="mv-tex-row" key={key}>
               <span className="var-thumb">{urls[key] ? <img src={urls[key]} alt="" className="pixelated" /> : null}</span>
@@ -576,6 +677,16 @@ export function ModelVisual({
               </button>
             </div>
           ))}
+          {inheritedEntries.length > 0 && ownVarCount > 0 && (
+            <div className="muted small mv-inherited">
+              Inherited from parent:{" "}
+              {inheritedEntries.map(([k, v]) => (
+                <span key={k} className="mono">
+                  #{k}={v}{" "}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="mv-section">
@@ -587,7 +698,9 @@ export function ModelVisual({
           </div>
           {elements.length === 0 ? (
             <div className="empty-inline small">
-              This model has no geometry of its own (likely inherits from its parent). Add a cube to start shaping it.
+              {parentGeo.elements
+                ? `Geometry is inherited from ${parentGeo.from} (${parentGeo.elements.length} element(s)) — the preview shows it. Add a cube here to define your own geometry in this file.`
+                : "This model has no geometry of its own (its parents define none either — it may be a flat item sprite). Add a cube to start shaping it."}
             </div>
           ) : (
             <div className="mv-el-list">

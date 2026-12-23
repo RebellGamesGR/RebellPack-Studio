@@ -22,6 +22,20 @@ All notable changes to RebellPack Studio are documented here. The format follows
   warning explaining that grass/foliage tint will break.
 - Python `tools/rename_maps.json` synced.
 
+## [3.0.0-beta.10] — 2026-12-23 — BETA
+
+### Visual model editor shows the real shape (parent geometry), not always a cube
+
+- Modern block models keep their geometry in a parent — `oak_stairs.json` → `block/stairs`, doors →
+  `block/door_bottom_left|…`, `cube_all` → `cube` — so the visual preview (which only read the file's own
+  `elements`) showed every model as a plain cube. `ModelVisual` now follows the `parent` chain (pack first, then the
+  vanilla client jar), inherits texture variables with the child overriding, and renders the inherited elements when
+  the file defines none; cubes the file owns still take priority. Inherited variables and the origin
+  (`block/stairs`, 2 element(s)) are shown in the panel.
+- Item sprites (`item/oak_door`, `parent: builtin/generated` / `layer0`) are drawn as a flat 2D image instead of a cube.
+- Verified in the installed build: `block/oak_stairs.json` renders the two-step stair shape, `block/oak_door_bottom_left.json`
+  renders the thin door panel, `block/oak_planks.json` the plank cube, `item/oak_door.json` the flat door sprite.
+
 ## [3.0.0-beta.9] — 2026-12-23 — BETA
 
 ### Model Editor & Live Preview work on modern packs (no models folder)
@@ -333,3 +347,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [3.0.0-beta.8]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.8
 [3.0.0-beta.7]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.7
 [3.0.0-beta.9]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.9
+[3.0.0-beta.10]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.10
