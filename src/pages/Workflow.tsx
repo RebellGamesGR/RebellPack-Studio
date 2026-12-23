@@ -205,6 +205,19 @@ export default function Workflow() {
               </div>
             </details>
           )}
+          {lastMigrate.incompatible && lastMigrate.incompatible.length > 0 && (
+            <details className="unresolved">
+              <summary>
+                Legacy mob textures not carried over — modern model layout changed, vanilla will be used (
+                {lastMigrate.incompatible.length})
+              </summary>
+              <div className="unresolved-list">
+                {lastMigrate.incompatible.map((r) => (
+                  <div key={r}>{r}</div>
+                ))}
+              </div>
+            </details>
+          )}
           <div className="migration-links">
             <span className="muted">
               ZIP: <span className="mono">{lastMigrate.zipPath}</span>

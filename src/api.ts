@@ -57,6 +57,8 @@ export type MigrateResult = {
   reportPath: string;
   stats: MigrateStats;
   unresolved: string[];
+  /** Legacy textures left out because the modern entity model uses a different UV layout. */
+  incompatible: string[];
 };
 
 export type ExportResult = { zipPath: string; files: number };

@@ -22,6 +22,23 @@ All notable changes to RebellPack Studio are documented here. The format follows
   warning explaining that grass/foliage tint will break.
 - Python `tools/rename_maps.json` synced.
 
+## [3.0.0-beta.7] — 2026-12-23 — BETA
+
+### Mobs with broken textures after migration (cow, pig, mooshroom, rabbits, magma cube)
+
+- Cause: the migrator carried 1.12 entity textures onto modern mobs whose model + UV layout were redesigned
+  (1.21.5 cow/pig/mooshroom/rabbit, magma cube, 1.16 zombified piglin). A 2:1 legacy texture on a square
+  64×64 modern one renders mangled — exactly the cow/pig in the screenshots.
+- Fix: embedded `entity_texture_sizes.json` (every vanilla 26.4 entity texture's dimensions). Migration no longer
+  maps a legacy PNG onto a modern entity texture with a **different aspect ratio**, and when the direct target is
+  blocked it never falls back to an unrelated same-named texture (a rabbit skin could land on a llama body). Such
+  files stay on their legacy paths, the game uses the vanilla mob, and the report lists them under "Legacy textures
+  not carried over". `zombie_pigman.png` is no longer mapped to the piglin model; `cow.png`/`pig.png`/`mooshroom.png`
+  cross-mappings removed; unresolved leftovers keep their re-organised legacy path instead of an invented name
+  (`pig/pig_saddle.png` instead of `pig/pig_pig_saddle.png`).
+- Real 1.12 pack: mapped 1107, unresolved 148, 27 incompatible entity textures (cow, mooshroom, pig, 8 rabbits,
+  magma cube, 15 bed sheets). Python `tools/migrate_pack.py` updated to match.
+
 ## [3.0.0-beta.6] — 2026-12-23 — BETA
 
 ### Ask on import · Unload pack · Visual model editor
@@ -294,4 +311,5 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [3.0.0-beta.4]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.4
 [3.0.0-beta.5]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.5
 [3.0.0-beta.6]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.6
+[3.0.0-beta.7]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.7
 [3.0.0-beta.7]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.7

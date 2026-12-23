@@ -1,19 +1,33 @@
 # RebellPack Studio v3.0.0-beta.7 — BETA
 
-## Fixed: grass turned magenta in 26.4.1 after migrating a 1.12 pack
+Fixes the mobs that looked broken after migrating a 1.12 pack (cow, pig, mooshroom, rabbits, magma cube).
 
-The 1.12 texture `blocks/tallgrass.png` was mapped to `textures/block/grass.png`, which does not exist in 26.x, so the
-migrator's same-filename fallback parked it at `textures/colormap/grass.png` — the biome grass colormap. In game that
-transparent 32×32 texture replaced the tint map, and grass rendered magenta.
+## What was wrong
 
-- `tallgrass` now maps to `block/short_grass.png`.
-- Rename map audited against the official 26.4.1 client: stale targets fixed (anvils, enchanting table bottom,
-  end portal frame top, snow golem, llama body/decor), and entries with no modern texture removed (carpets, pressure
-  plates, piston inventory/normal, filled map markings, item houstonia/paeonia). Every entry is asserted to exist in
-  vanilla 26.4.1 by a unit test.
-- The migrator no longer lets a same-basename match rescue a stale map entry into an unrelated folder; it stays
-  unresolved.
-- The validator warns when a file under `textures/colormap/` is not 256×256.
+- The migrator moved 1.12 entity textures onto modern mob textures whose models and UV layouts were redesigned:
+  the 1.21.5 cow/pig/mooshroom/rabbit redesign uses square 64×64 textures while the old files are 2:1 — the old
+  images were stretched over the new models and came out mangled. The same applied to the magma cube and the
+  zombie pigman → piglin mapping.
 
-**If you migrated a 1.12 pack with beta.6 or earlier, migrate it again with this build** (Migrate overwrites the
-output folder) and re-export / re-deploy. Stable remains on v2.3.0; beta.6 is superseded.
+## What changed
+
+- The studio now knows the dimensions of every vanilla 26.4 entity texture (`entity_texture_sizes.json`). A legacy
+  PNG is never mapped onto a modern entity texture with a different aspect ratio, and if the direct target is blocked
+  the file is not rescued by an unrelated texture that happens to share its name.
+- Those textures stay on their legacy paths, so Minecraft falls back to the vanilla mob instead of a mangled one. The
+  migration report lists them under "Legacy textures not carried over (modern model uses a different texture layout —
+  vanilla texture will be used)", and the Workflow result card shows them as well.
+- Unresolved files keep their re-organised legacy path rather than an invented name (e.g. `entity/pig/pig_saddle.png`,
+  not `entity/pig/pig_pig_saddle.png`).
+- On the 1.12 Lite pack: mapped 1107, unresolved 148, 27 incompatible entity textures (cow, mooshroom, pig, 8 rabbits,
+  magma cube, 15 bed sheets). Cow/pig HD textures that fit the modern layout (sheep, wolf, horses, villagers, …) are
+  still carried over.
+
+## After updating
+
+Re-run Workflow → Migrate and reload the pack in Minecraft (restart or F3+T) — the new report will list the skipped
+textures and cows/pigs will wear their vanilla skins again.
+
+## Notes
+
+- Pre-release: stable stays on v2.3.0; beta.6 is superseded by this build.

@@ -11,6 +11,9 @@ use std::sync::OnceLock;
 pub const RENAME_MAPS_JSON: &str = include_str!("../data/rename_maps.json");
 pub const TARGET_PATHS_JSON: &str = include_str!("../data/vanilla_26_4_paths.json");
 pub const GUI_REFERENCE_JSON: &str = include_str!("../data/gui_reference_sizes.json");
+/// Dimensions of every vanilla 26.4 `textures/entity/**` PNG — used to spot legacy entity
+/// textures whose UV layout changed (aspect ratio differs), e.g. the 64x64 cow/pig redesign.
+pub const ENTITY_SIZES_JSON: &str = include_str!("../data/entity_texture_sizes.json");
 
 /// Raw JSON shape of rename_maps.json.
 #[derive(Deserialize)]
@@ -60,4 +63,10 @@ pub fn target_paths() -> &'static HashSet<String> {
 pub fn gui_reference() -> &'static HashMap<String, [u32; 2]> {
     static REF: OnceLock<HashMap<String, [u32; 2]>> = OnceLock::new();
     REF.get_or_init(|| serde_json::from_str(GUI_REFERENCE_JSON).unwrap_or_default())
+}
+
+/// Vanilla 26.4 entity texture dimensions keyed by pack-relative path.
+pub fn entity_sizes() -> &'static HashMap<String, [u32; 2]> {
+    static SIZES: OnceLock<HashMap<String, [u32; 2]>> = OnceLock::new();
+    SIZES.get_or_init(|| serde_json::from_str(ENTITY_SIZES_JSON).unwrap_or_default())
 }

@@ -332,9 +332,11 @@ fn embedded_reference_data_is_vanilla_only() {
     }
 }
 
-/// Runs the real 1.12 pack through the Rust migration and checks it against a fresh run of
-/// tools/migrate_pack.py on the same rename/vanilla data: source 1679, copied 1255, mapped 1135,
-/// unmapped 120, skipped 424. Python's tie-breaks depend on set iteration order (its collision
+/// Runs the real 1.12 pack through the Rust migration: source 1679, copied 1255, mapped 1107,
+/// unmapped 148, skipped 424, colliding 11 (1244 unique files). 27 legacy textures (cow, pig,
+/// mooshroom, the rabbits, magma cube, 15 1.12 bed sheets) are left out because the modern entity
+/// texture has a different aspect ratio (UV layout redesign) — they stay on legacy paths and the
+/// game uses the vanilla mob instead of a mangled one. Python's tie-breaks depend on set iteration order (its collision
 /// count and the destination of ambiguous files vary run to run); the Rust port is deterministic —
 /// it prefers a candidate derived directly from the legacy path, then lexicographic order.
 /// The map audit of 2026-12-23 (checked against the vanilla 26.4.1 client) moved 32 more files
@@ -359,11 +361,29 @@ fn real_pack_migration_matches_python_baseline() {
     eprintln!("real stats: {:?}", res.stats);
     assert_eq!(res.stats.source, 1679);
     assert_eq!(res.stats.copied, 1255);
-    assert_eq!(res.stats.mapped, 1135);
-    assert_eq!(res.stats.unmapped, 120);
+    assert_eq!(res.stats.mapped, 1107);
+    assert_eq!(res.stats.unmapped, 148);
     assert_eq!(res.stats.skipped, 424);
-    assert_eq!(res.unresolved.len(), 120);
-    assert_eq!(res.stats.copied - res.stats.collisions, 1229, "unique files written to the migrated pack");
+    assert_eq!(res.unresolved.len(), 148);
+    assert_eq!(res.stats.collisions, 11);
+    assert_eq!(res.stats.copied - res.stats.collisions, 1244, "unique files written to the migrated pack");
+    assert_eq!(res.incompatible.len(), 27, "legacy entity textures with an incompatible UV layout: {:?}", res.incompatible);
+    for rel in [
+        "assets/minecraft/textures/entity/cow/cow.png",
+        "assets/minecraft/textures/entity/pig/pig.png",
+        "assets/minecraft/textures/entity/rabbit/brown.png",
+        "assets/minecraft/textures/entity/slime/magmacube.png",
+    ] {
+        assert!(out.join(rel).is_file(), "incompatible legacy texture should stay on its legacy path: {rel}");
+    }
+    for rel in [
+        "assets/minecraft/textures/entity/cow/cow_temperate.png",
+        "assets/minecraft/textures/entity/pig/pig_temperate.png",
+        "assets/minecraft/textures/entity/rabbit/rabbit_brown.png",
+        "assets/minecraft/textures/entity/rabbit/rabbit_black.png",
+    ] {
+        assert!(!out.join(rel).exists(), "incompatible texture must not be mapped to {rel}");
+    }
 
     for rel in [
         "pack.mcmeta",
@@ -374,9 +394,7 @@ fn real_pack_migration_matches_python_baseline() {
         "assets/minecraft/textures/block/redstone_torch.png",
         "assets/minecraft/textures/block/brewing_stand.png",
         "assets/minecraft/textures/item/golden_apple.png",
-        "assets/minecraft/textures/entity/cow/cow_temperate.png",
         "assets/minecraft/textures/entity/cat/cat_red.png",
-        "assets/minecraft/textures/entity/rabbit/rabbit_brown.png",
         // 2026-12-23 map audit destinations
         "assets/minecraft/textures/block/purpur_pillar_side.png",
         "assets/minecraft/textures/block/quartz_pillar_side.png",

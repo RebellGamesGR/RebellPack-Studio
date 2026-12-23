@@ -15,22 +15,15 @@ const CROSS: &[(&str, &str)] = &[
         "assets/minecraft/textures/entity/projectiles/spectral_arrow.png",
         "assets/minecraft/textures/item/spectral_arrow.png",
     ),
-    (
-        "assets/minecraft/textures/entity/zombie_pigman.png",
-        "assets/minecraft/textures/entity/piglin/zombified_piglin.png",
-    ),
+    // NOTE: 1.12 `entity/zombie_pigman.png` is NOT mapped: the modern zombified piglin model
+    // (1.16+) uses a different texture layout, so the old texture cannot fit it.
     (
         "assets/minecraft/textures/entity/illager/fangs.png",
         "assets/minecraft/textures/entity/illager/evoker_fangs.png",
     ),
-    (
-        "assets/minecraft/textures/entity/cow/cow.png",
-        "assets/minecraft/textures/entity/cow/cow_temperate.png",
-    ),
-    (
-        "assets/minecraft/textures/entity/pig/pig.png",
-        "assets/minecraft/textures/entity/pig/pig_temperate.png",
-    ),
+    // NOTE: 1.12 `entity/cow/cow.png`, `pig/pig.png` and `mooshroom.png` are deliberately NOT mapped:
+    // the 1.21.5+ cow/pig/mooshroom models were redesigned with a new 64x64 UV layout, so the old
+    // 2:1 texture renders mangled. `aspect_mismatch` below blocks such mappings generically.
     // Armour: 1.12 `textures/models/armor/*_layer_1|2` became the 1.21.2+ equipment textures.
     (
         "assets/minecraft/textures/models/armor/chainmail_layer_1.png",
@@ -101,6 +94,31 @@ pub struct MigrateResult {
     pub report_path: String,
     pub stats: MigrateStats,
     pub unresolved: Vec<String>,
+    /// Legacy textures left out of the migrated pack because the modern texture uses a different
+    /// UV layout (the game falls back to vanilla for those mobs).
+    pub incompatible: Vec<String>,
+}
+
+/// True when the legacy PNG's aspect ratio differs from the vanilla 26.4 texture it would
+/// replace — the modern model was rebuilt around a different UV layout, so the old texture
+/// would render mangled (e.g. the 1.21.5 cow/pig redesign: modern 64x64 vs legacy 2:1).
+fn aspect_mismatch(src_file: &Path, target: &str) -> bool {
+    let Some([tw, th]) = crate::data::entity_sizes().get(target).copied() else {
+        return false;
+    };
+    let Ok((sw, sh)) = crate::pngutil::file_dims(src_file) else {
+        return false;
+    };
+    if tw == 0 || th == 0 || sh == 0 {
+        return false;
+    }
+    (sw as u64) * (th as u64) != (tw as u64) * (sh as u64)
+}
+
+/// The legacy path after folder reorganisation (`textures/blocks/x` → `textures/block/x`).
+fn legacy_path(rel: &str) -> Option<String> {
+    let inner = rel.strip_prefix("assets/minecraft/")?;
+    Some(format!("assets/minecraft/{}", dir_reorg(inner)))
 }
 
 /// Split a file name into (stem, ext). Leading dots are not extension separators (like os.path.splitext).
@@ -352,6 +370,7 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
 
     let mut stats = MigrateStats::default();
     let mut unresolved: Vec<String> = Vec::new();
+    let mut incompatible: Vec<String> = Vec::new();
 
     for src_file in fsutil::walk_files(src) {
         let rel = fsutil::rel_forward(src, &src_file);
@@ -364,7 +383,7 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
         // The pack's root metadata files are always valid destinations (rewritten/copied below).
         // A stale rename-map entry must not be rescued by a same-basename match elsewhere.
         let stale = stale_map_target(&rel, tp);
-        let inscope: Vec<String> = if stale {
+        let matching: Vec<String> = if stale {
             Vec::new()
         } else {
             cands
@@ -372,6 +391,30 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
                 .filter(|c| tp.contains(*c) || *c == "pack.mcmeta" || *c == "pack.png")
                 .cloned()
                 .collect()
+        };
+        // A modern entity texture whose UV layout no longer fits the legacy PNG (aspect ratio
+        // changed, e.g. the 64x64 cow/pig redesign) is not a valid destination — leave the old
+        // texture out so the game shows the vanilla mob instead of a mangled one.
+        // When every semantically direct target is blocked this way, do NOT fall back to an
+        // unrelated same-basename texture elsewhere (a rabbit skin must never land on a llama).
+        let direct_set = direct_paths(&rel);
+        let compatible: Vec<String> = matching
+            .iter()
+            .filter(|c| !aspect_mismatch(&src_file, c))
+            .cloned()
+            .collect();
+        let direct_blocked = matching
+            .iter()
+            .any(|c| direct_set.contains(c) && aspect_mismatch(&src_file, c));
+        let direct_ok = compatible.iter().any(|c| direct_set.contains(c));
+        let inscope: Vec<String> = if direct_blocked && !direct_ok {
+            incompatible.push(rel.clone());
+            Vec::new()
+        } else {
+            if !matching.is_empty() && compatible.is_empty() {
+                incompatible.push(rel.clone());
+            }
+            compatible
         };
 
         let chosen: String;
@@ -427,11 +470,11 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
             chosen = best;
             stats.mapped += 1;
         } else {
-            chosen = cands
-                .iter()
-                .next()
-                .cloned()
-                .unwrap_or_else(|| rel.clone());
+            // Unresolved: keep the legacy (folder-reorganised) path rather than an invented candidate.
+            chosen = match legacy_path(&rel) {
+                Some(p) if cands.contains(&p) => p,
+                _ => cands.iter().next().cloned().unwrap_or_else(|| rel.clone()),
+            };
             stats.unmapped += 1;
             unresolved.push(rel.clone());
         }
@@ -491,6 +534,14 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
     for r in &unresolved {
         report.push_str(&format!("  {r}\n"));
     }
+    if !incompatible.is_empty() {
+        report.push_str(
+            "\nLegacy textures not carried over (modern model uses a different texture layout — vanilla texture will be used):\n",
+        );
+        for r in &incompatible {
+            report.push_str(&format!("  {r}\n"));
+        }
+    }
     fs::write(&report_path, report).map_err(|e| format!("Cannot write migration report: {e}"))?;
 
     // Zip the migrated pack next to the folder.
@@ -503,5 +554,6 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
         report_path,
         stats,
         unresolved,
+        incompatible,
     })
 }
