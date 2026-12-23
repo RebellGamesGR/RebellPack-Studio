@@ -2967,3 +2967,50 @@ button:disabled {
   border-top: 1px solid var(--border);
   align-items: flex-start;
 }
+
+/* ---- Model visual editor: texture picker, presets, face helpers ---- */
+.mv-thumb-sm { width: 20px; height: 20px; flex: none; }
+.mv-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  border: 1px solid var(--accent-border);
+  border-radius: 9px;
+  padding: 8px;
+  background: var(--code-bg);
+}
+.mv-picker-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 600; }
+.mv-picker .search-field { padding: 0 8px; }
+.mv-scope { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.mv-chip {
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.mv-chip:hover { color: var(--fg); border-color: var(--border-strong); }
+.mv-chip.active { background: var(--accent-soft); color: var(--fg); border-color: var(--accent-border); }
+.mv-picker-list { display: flex; flex-direction: column; gap: 2px; max-height: 230px; overflow: auto; }
+.mv-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+.mv-pick-row:hover { background: var(--accent-soft); }
+.mv-presets { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.mv-note-actions { align-items: flex-start; }
+.mv-note-btns { display: inline-flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.mv-face-quick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mv-face-thumb { width: 18px; height: 18px; flex: none; }

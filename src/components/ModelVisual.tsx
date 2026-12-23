@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, joinPath } from "../api";
+import { api, joinPath, type TextureEntry } from "../api";
 import { Icon } from "./Icon";
 
 /* A lightweight visual editor for Minecraft model JSON files.
@@ -330,6 +330,92 @@ function drawScene(canvas: HTMLCanvasElement, model: ModelJson, images: Record<s
   }
 }
 
+type PresetKind = "cube" | "slab_bottom" | "slab_top" | "stairs" | "door" | "post" | "plant";
+
+/** Ready-made cube sets for the "+ Part" chips (shapes follow vanilla block/{stairs,door,cross}). */
+function buildPreset(kind: PresetKind, tex: string | null): ModelElement[] {
+  const allFaces = (): Record<string, Face> => {
+    const f: Record<string, Face> = {};
+    if (tex) for (const fn of FACES) f[fn] = { texture: tex };
+    return f;
+  };
+  const box = (from: Vec3, to: Vec3): ModelElement => ({ from, to, faces: allFaces() });
+  switch (kind) {
+    case "cube":
+      return [box([0, 0, 0], [16, 16, 16])];
+    case "slab_bottom":
+      return [box([0, 0, 0], [16, 8, 16])];
+    case "slab_top":
+      return [box([0, 8, 0], [16, 16, 16])];
+    case "stairs":
+      return [box([0, 0, 0], [16, 8, 16]), box([8, 8, 0], [16, 16, 16])];
+    case "door":
+      return [box([0, 0, 0], [3, 16, 16])];
+    case "post":
+      return [box([6, 0, 6], [10, 16, 10])];
+    case "plant": {
+      const ftxt = tex ? { texture: tex } : {};
+      return [
+        {
+          from: [0.8, 0, 8],
+          to: [15.2, 16, 8],
+          rotation: { origin: [8, 8, 8], axis: "y", angle: 45, rescale: true },
+          shade: false,
+          faces: {
+            north: { uv: [0, 0, 16, 16], ...ftxt },
+            south: { uv: [0, 0, 16, 16], ...ftxt },
+          },
+        },
+        {
+          from: [8, 0, 0.8],
+          to: [8, 16, 15.2],
+          rotation: { origin: [8, 8, 8], axis: "y", angle: 45, rescale: true },
+          shade: false,
+          faces: {
+            west: { uv: [0, 0, 16, 16], ...ftxt },
+            east: { uv: [0, 0, 16, 16], ...ftxt },
+          },
+        },
+      ];
+    }
+  }
+}
+
+const thumbCache = new Map<string, string>();
+
+/** 20px preview of a pack or vanilla texture (cached across the session). */
+function TexThumb({ packDir, rel, src }: { packDir: string; rel: string; src: "pack" | "vanilla" }) {
+  const [url, setUrl] = useState<string>(() => thumbCache.get(`${src}:${rel}`) ?? "");
+  useEffect(() => {
+    if (!rel) {
+      setUrl("");
+      return;
+    }
+    const key = `${src}:${rel}`;
+    const cached = thumbCache.get(key);
+    if (cached) {
+      setUrl(cached);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const b64 = src === "pack" ? (await api.loadTexture(joinPath(packDir, rel))).b64 : await api.vanillaAssetB64(rel);
+        const data = `data:image/png;base64,${b64}`;
+        thumbCache.set(key, data);
+        if (!cancelled) setUrl(data);
+      } catch {
+        if (!cancelled) setUrl("");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [packDir, rel, src]);
+  if (!rel) return null;
+  return <span className="var-thumb mv-thumb-sm">{url ? <img src={url} alt="" className="pixelated" /> : null}</span>;
+}
+
 function NumInput({
   value,
   onChange,
@@ -361,13 +447,20 @@ export function ModelVisual({
   onChange,
   packDir,
   modelRel,
+  onOpenModel,
 }: {
   value: ModelJson;
   onChange: (next: ModelJson) => void;
   packDir: string;
   modelRel?: string;
+  onOpenModel?: (rel: string) => void;
 }) {
   const [selected, setSelected] = useState<number | null>(null);
+  const [pickerFor, setPickerFor] = useState<string | null>(null);
+  const [pickList, setPickList] = useState<{ ref: string; rel: string; src: "pack" | "vanilla" }[] | null>(null);
+  const [pickQuery, setPickQuery] = useState("");
+  const [pickScope, setPickScope] = useState<"all" | "pack" | "vanilla">("all");
+  const [allFaceVar, setAllFaceVar] = useState("");
   const [images, setImages] = useState<Record<string, HTMLImageElement | null>>({});
   const [urls, setUrls] = useState<Record<string, string>>({});
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -610,6 +703,68 @@ export function ModelVisual({
     patchSelected({ faces });
   };
 
+  // ---- texture picker (pack + vanilla textures with thumbnails) ----
+  const openPicker = async (key: string) => {
+    if (pickerFor === key) {
+      setPickerFor(null);
+      return;
+    }
+    setPickerFor(key);
+    setPickQuery("");
+    setPickScope("all");
+    if (pickList) return;
+    try {
+      const [packTex, van] = await Promise.all([
+        api.listTextures(packDir).catch(() => [] as TextureEntry[]),
+        api.vanillaAssets("textures/").catch(() => [] as string[]),
+      ]);
+      const prefix = "assets/minecraft/textures/";
+      const packEntries = packTex
+        .filter((t) => t.rel.startsWith(prefix) && t.rel.endsWith(".png"))
+        .map((t) => ({ ref: t.rel.slice(prefix.length, -4), rel: t.rel, src: "pack" as const }))
+        .sort((a, b) => a.ref.localeCompare(b.ref));
+      const have = new Set(packEntries.map((e) => e.ref));
+      const vanEntries = van
+        .filter((f) => f.startsWith(prefix) && f.endsWith(".png"))
+        .map((f) => ({ ref: f.slice(prefix.length, -4), rel: f, src: "vanilla" as const }))
+        .filter((e) => !have.has(e.ref));
+      setPickList([...packEntries, ...vanEntries]);
+    } catch {
+      setPickList([]);
+    }
+  };
+
+  const pickFiltered = useMemo(() => {
+    if (!pickList) return [];
+    const q = pickQuery.trim().toLowerCase();
+    return pickList
+      .filter((p) => (pickScope === "all" || p.src === pickScope) && (!q || p.ref.toLowerCase().includes(q)))
+      .slice(0, 60);
+  }, [pickList, pickQuery, pickScope]);
+
+  const defaultTex = () => firstVar(textures, ["all", "side", "top", "up"]) ?? (Object.keys(textures)[0] ? `#${Object.keys(textures)[0]}` : null);
+
+  const addPreset = (kind: PresetKind) => {
+    const els = [...elements, ...buildPreset(kind, defaultTex())];
+    setElements(els);
+    setSelected(elements.length);
+  };
+
+  const copyParentGeometry = () => {
+    if (!parentGeo.elements) return;
+    setElements(JSON.parse(JSON.stringify(parentGeo.elements)) as ModelElement[]);
+    setSelected(null);
+  };
+
+  const applyAllFaces = () => {
+    if (sel === null) return;
+    const useVar = allFaceVar || defaultTex();
+    if (!useVar) return;
+    const faces: Record<string, Face> = { ...(elements[sel].faces ?? {}) };
+    for (const fn of FACES) faces[fn] = { ...(faces[fn] ?? {}), texture: useVar };
+    patchSelected({ faces });
+  };
+
   const varNames = Object.keys(textures);
   const el = sel !== null ? elements[sel] : null;
   const fromV = el ? num3(el.from, [0, 0, 0]) : [0, 0, 0];
@@ -672,11 +827,56 @@ export function ModelVisual({
                 onChange={(e) => setVarRef(key, e.target.value)}
                 title="Texture path (without assets/minecraft/textures/ and .png)"
               />
+              <button className="icon-btn" onClick={() => void openPicker(key)} title="Pick a texture from a list">
+                <Icon name="image" size={14} />
+              </button>
               <button className="icon-btn" onClick={() => removeTextureVar(key)} title="Remove variable">
                 <Icon name="trash" size={14} />
               </button>
             </div>
           ))}
+          {pickerFor && (
+            <div className="mv-picker">
+              <div className="mv-picker-head">
+                <span>
+                  Pick a texture for <span className="mono">#{pickerFor}</span>
+                </span>
+                <button className="icon-btn" onClick={() => setPickerFor(null)} title="Close">
+                  <Icon name="close" size={14} />
+                </button>
+              </div>
+              <div className="search-field">
+                <Icon name="search" size={14} />
+                <input value={pickQuery} onChange={(e) => setPickQuery(e.target.value)} placeholder="Search pack + vanilla textures…" spellCheck={false} autoFocus />
+              </div>
+              <div className="mv-scope">
+                {(["all", "pack", "vanilla"] as const).map((sc) => (
+                  <button key={sc} className={`mv-chip ${pickScope === sc ? "active" : ""}`} onClick={() => setPickScope(sc)}>
+                    {sc === "all" ? "All" : sc === "pack" ? "Pack" : "Vanilla"}
+                  </button>
+                ))}
+                <span className="muted small">{pickList === null ? "Loading…" : `${pickFiltered.length} shown`}</span>
+              </div>
+              <div className="mv-picker-list">
+                {pickFiltered.map((pk) => (
+                  <button
+                    key={`${pk.src}:${pk.rel}`}
+                    className="mv-pick-row"
+                    onClick={() => {
+                      setVarRef(pickerFor, pk.ref);
+                      setPickerFor(null);
+                    }}
+                    title={pk.rel}
+                  >
+                    <TexThumb packDir={packDir} rel={pk.rel} src={pk.src} />
+                    <span className="mono small ellipsis">{pk.ref}</span>
+                    <span className={`badge ${pk.src === "pack" ? "badge-ok" : "badge-muted"}`}>{pk.src}</span>
+                  </button>
+                ))}
+                {pickList !== null && pickFiltered.length === 0 && <div className="empty-inline small">No textures match.</div>}
+              </div>
+            </div>
+          )}
           {inheritedEntries.length > 0 && ownVarCount > 0 && (
             <div className="muted small mv-inherited">
               Inherited from parent:{" "}
@@ -696,11 +896,50 @@ export function ModelVisual({
               <Icon name="plus" size={13} /> Cube
             </button>
           </div>
+          <div className="mv-presets">
+            <span className="muted small">Add part:</span>
+            {(
+              [
+                ["slab_bottom", "Slab ↓"],
+                ["slab_top", "Slab ↑"],
+                ["stairs", "Stairs"],
+                ["door", "Door"],
+                ["post", "Post"],
+                ["plant", "Plant"],
+              ] as [PresetKind, string][]
+            ).map(([k, label]) => (
+              <button key={k} className="mv-chip" onClick={() => addPreset(k)} title={`Add a ${label.toLowerCase()} shape made of cubes`}>
+                {label}
+              </button>
+            ))}
+          </div>
           {elements.length === 0 ? (
-            <div className="empty-inline small">
-              {parentGeo.elements
-                ? `Geometry is inherited from ${parentGeo.from} (${parentGeo.elements.length} element(s)) — the preview shows it. Add a cube here to define your own geometry in this file.`
-                : "This model has no geometry of its own (its parents define none either — it may be a flat item sprite). Add a cube to start shaping it."}
+            <div className="empty-inline small mv-note-actions">
+              <span>
+                {parentGeo.elements
+                  ? `Geometry is inherited from ${parentGeo.from} (${parentGeo.elements.length} element(s)) — the preview shows it.`
+                  : "This model has no geometry of its own (its parents define none either — it may be a flat item sprite). Add a part above to start shaping it."}
+              </span>
+              {parentGeo.elements && (
+                <span className="mv-note-btns">
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    onClick={copyParentGeometry}
+                    title="Copy the parent's cubes into this file so they can be edited here"
+                  >
+                    <Icon name="cube" size={13} /> Copy parent shape
+                  </button>
+                  {onOpenModel && parentGeo.from && (
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => onOpenModel(`${parentGeo.from}.json`)}
+                      title={`Open ${parentGeo.from} in the editor`}
+                    >
+                      <Icon name="external" size={13} /> Open parent
+                    </button>
+                  )}
+                </span>
+              )}
             </div>
           ) : (
             <div className="mv-el-list">
@@ -797,6 +1036,20 @@ export function ModelVisual({
                 <span>Faces</span>
                 <span className="muted small">texture · UV (blank = auto)</span>
               </div>
+              <div className="mv-face-quick">
+                <span className="muted small">Set all 6 faces to</span>
+                <select className="mv-select" value={allFaceVar} onChange={(e) => setAllFaceVar(e.target.value)} title="Texture variable">
+                  <option value="">(first texture)</option>
+                  {varNames.map((v) => (
+                    <option key={v} value={`#${v}`}>
+                      #{v}
+                    </option>
+                  ))}
+                </select>
+                <button className="btn btn-ghost btn-sm" onClick={applyAllFaces} title="Give all six faces this texture">
+                  Apply
+                </button>
+              </div>
               <div className="mv-faces">
                 {FACES.map((fn) => {
                   const fc = el.faces?.[fn];
@@ -837,6 +1090,11 @@ export function ModelVisual({
                               </option>
                             ))}
                           </select>
+                          {fc?.texture?.startsWith("#") && urls[fc.texture.slice(1)] && (
+                            <span className="var-thumb mv-face-thumb">
+                              <img src={urls[fc.texture.slice(1)]} alt="" className="pixelated" />
+                            </span>
+                          )}
                           {[0, 1, 2, 3].map((i) => (
                             <input
                               key={i}

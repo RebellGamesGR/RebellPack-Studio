@@ -430,7 +430,7 @@ export default function Models() {
             </div>
           ) : current && visualOk && parsed.ok ? (
             <div className="mv-host">
-              <ModelVisual key={current} value={parsed.value} onChange={onVisualChange} packDir={packDir} modelRel={current} />
+              <ModelVisual key={current} value={parsed.value} onChange={onVisualChange} packDir={packDir} modelRel={current} onOpenModel={(rel) => void handleSelect(rel)} />
               <div className="editor-foot">
                 <span className="muted small">
                   Changes are written into the model JSON as you edit — press Save to store the file.

@@ -22,6 +22,20 @@ All notable changes to RebellPack Studio are documented here. The format follows
   warning explaining that grass/foliage tint will break.
 - Python `tools/rename_maps.json` synced.
 
+## [3.0.0-beta.11] — 2026-12-23 — BETA
+
+### Model editor made easier for non-technical users
+
+- **Texture picker** — every texture variable has a Pick button (image icon) that opens a searchable list of your pack's
+  textures and vanilla's, with 20 px thumbnails and pack/vanilla badges; click one and the variable is set. No more
+  typing `block/oak_planks`.
+- **Add part presets** — next to "+ Cube" an *Add part* row: Slab ↓, Slab ↑, Stairs (two cubes, vanilla shape),
+  Door (3 px panel), Post (fence post), Plant (two crossed planes at 45°, vanilla cross layout). Each uses the first
+  available texture variable for its faces.
+- **Copy parent shape / Open parent** — when geometry is inherited (stairs, doors, cube_all …), two buttons appear:
+  copy the parent's cubes into the file so they become editable, or jump straight to the parent model.
+- **Face helpers** — a "Set all 6 faces to" dropdown + Apply row, and a thumbnail of the chosen texture on every face row.
+
 ## [3.0.0-beta.10] — 2026-12-23 — BETA
 
 ### Visual model editor shows the real shape (parent geometry), not always a cube
@@ -348,3 +362,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [3.0.0-beta.7]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.7
 [3.0.0-beta.9]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.9
 [3.0.0-beta.10]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.10
+[3.0.0-beta.11]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.11
