@@ -2818,3 +2818,15 @@ button:disabled {
 }
 .anim-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .anim-editor { min-height: 120px; flex: none; }
+
+/* Preview canvases need their full height — the fixed 220px stage clips them. */
+.preview-stage.preview-stage-free {
+  height: auto;
+  min-height: 240px;
+  overflow: visible;
+  padding: 10px;
+}
+.preview-stage.preview-stage-free .model-canvas,
+.preview-stage.preview-stage-free .gui-canvas {
+  max-width: min(420px, 100%);
+}

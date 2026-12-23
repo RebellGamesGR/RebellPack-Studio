@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, errText, type AnimInfo, type TextureEntry } from "../api";
+import { api, baseName, errText, type AnimInfo, type TextureEntry } from "../api";
 import { Icon } from "../components/Icon";
 import { useStudio } from "../store";
 
@@ -415,6 +415,7 @@ export default function TextureEditor() {
       setAnimPlaying(false);
       setFrameIdx(0);
       addLog(res.exists ? `Saved ${current.rel}.mcmeta` : `Removed ${current.rel}.mcmeta`, "ok");
+      setStatus(res.exists ? `Animation saved for ${baseName(current.rel)}` : `Animation sidecar removed from ${baseName(current.rel)}`);
       showToast(res.exists ? "Animation saved" : "Animation sidecar removed", "ok");
     }
   };

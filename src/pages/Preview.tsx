@@ -235,7 +235,7 @@ export default function Preview() {
   const guiTextures = useMemo(() => {
     const q = guiQuery.trim().toLowerCase();
     return textures
-      .filter((t) => t.rel.includes("/textures/gui/") || t.rel.startsWith("pack.png"))
+      .filter((t) => t.rel.includes("/textures/gui/"))
       .filter((t) => !q || t.rel.toLowerCase().includes(q))
       .slice(0, 300);
   }, [textures, guiQuery]);
@@ -369,7 +369,7 @@ export default function Preview() {
                       <span className="mono ellipsis">{info.model.replace("assets/minecraft/models/", "")}</span>
                       <span className={`badge ${info.cube ? "badge-ok" : "badge-muted"}`}>{info.cube ? "block cube" : "flat item"}</span>
                     </div>
-                    <div className="preview-stage">
+                    <div className="preview-stage preview-stage-free">
                       <canvas ref={modelCanvas} className="model-canvas pixelated" />
                     </div>
                     <div className="tex-var-table">
@@ -434,7 +434,7 @@ export default function Preview() {
                     </span>
                   ) : null}
                 </div>
-                <div className="preview-stage">
+                <div className="preview-stage preview-stage-free">
                   <canvas ref={guiCanvas} className="gui-canvas pixelated" />
                 </div>
                 <div className="gui-controls">

@@ -2,6 +2,16 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [3.0.0-beta.2] — 2026-12-23 — BETA
+
+### Fixes from the first UI-level pass on the beta
+
+- **Live Preview canvases were clipped**: the shared `.preview-stage` has a fixed 220 px height; model previews and the
+  GUI overlay now use a free-height stage (`.preview-stage-free`), so the full cube / sheet is visible.
+- **Status bar stuck on "Saving .mcmeta…"** after saving or removing an animation sidecar — the status now updates to
+  "Animation saved …" / "Animation sidecar removed …".
+- The GUI overlay texture list no longer includes `pack.png`; it lists `textures/gui/**` only.
+
 ## [3.0.0-beta.1] — 2026-12-23 — BETA
 
 ### Pack hygiene & refactoring (new "Pack Hygiene" workspace)
@@ -213,3 +223,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [2.2.0]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.2.0
 [2.3.0]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.3.0
 [3.0.0-beta.1]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.1
+[3.0.0-beta.2]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.2
