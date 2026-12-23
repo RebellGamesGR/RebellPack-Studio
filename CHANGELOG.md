@@ -50,4 +50,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 - Reference data (`rename_maps.json`, `target_26_3_paths.json`, `gui_reference_sizes.json`) is embedded into the
   binary at compile time, so the app has no runtime data folder to lose.
 
-[2.0.0]: https://github.com/agalitsas/RebellPack-Studio/releases/tag/v2.0.0
+[2.0.0]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.0.0

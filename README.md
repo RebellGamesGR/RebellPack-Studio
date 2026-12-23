@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/agalitsas/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v2.0.0-5b8cff" alt="Release"></a>
+  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v2.0.0-5b8cff" alt="Release"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-3ecf8e" alt="Platform">
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB" alt="Tauri 2">
   <img src="https://img.shields.io/badge/Rust-backend-dea584" alt="Rust">
@@ -42,7 +42,7 @@ rename maps, target path tables and GUI reference sizes baked straight into the 
 
 ## Download & install
 
-Grab the latest build from the [**Releases**](https://github.com/agalitsas/RebellPack-Studio/releases/latest) page.
+Grab the latest build from the [**Releases**](https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest) page.
 
 | Asset | What it is |
 | --- | --- |
@@ -238,7 +238,7 @@ The reference JSON files under `src-tauri/data/` are the shared source of truth 
 
 ## Credits and licence
 
-Built by [RebellCraft](https://github.com/agalitsas) for maintaining the RebellCraft network resource pack. Uses
+Built by [RebellCraft](https://github.com/RebellGamesGR) for maintaining the RebellCraft network resource pack. Uses
 [Tauri](https://tauri.app), [React](https://react.dev), [Vite](https://vite.dev) and the Rust crates `zip`, `png`,
 `serde`, `walkdir`, `chrono` and `base64`.
 

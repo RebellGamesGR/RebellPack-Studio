@@ -9,7 +9,7 @@ export, with every destructive action backed up first.
 | File | Size | SHA-256 |
 | --- | --- | --- |
 | `RebellPack Studio_2.0.0_x64-setup.exe` (Windows installer, per-user) | 1.5 MB | `c5b820a3ba429499adc607d853795c3b4c05d7f8eca77d5860e3afa38edcdb46` |
-| `RebellPack-Studio-2.0.0-windows-x64-portable.zip` (unzip & run) | 1.8 MB | `d4a85d039f504d3f113b9976be86a0d47609993ad87203af3d22b7a88a9208a7` |
+| `RebellPack-Studio-2.0.0-windows-x64-portable.zip` (unzip & run) | 1.8 MB | `d3d72c6c819f2cea72a24f467dd2ecc493a8ad6f33cd9d236e0d9e27f6c585ab` |
 
 Windows 10/11 x64, Microsoft Edge WebView2 runtime (preinstalled on Windows 11). The binaries are not code-signed —
 SmartScreen may ask you to confirm with **More info → Run anyway**.
@@ -42,4 +42,4 @@ SmartScreen may ask you to confirm with **More info → Run anyway**.
   migration and a full migrate → validate → export → repair → backup/restore round trip.
 - MIT licensed. Not an official Minecraft product; not associated with Mojang or Microsoft.
 
-Full documentation, screenshots and build instructions: see the [README](https://github.com/agalitsas/RebellPack-Studio#readme).
+Full documentation, screenshots and build instructions: see the [README](https://github.com/RebellGamesGR/RebellPack-Studio#readme).
