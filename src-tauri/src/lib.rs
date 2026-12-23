@@ -78,6 +78,7 @@ pub fn run() {
             commands::vanilla_override,
             commands::detect_launchers,
             commands::deploy_pack,
+            commands::resolve_resourcepacks,
             commands::unpack_zip,
             commands::read_pack_meta,
             commands::write_pack_meta,

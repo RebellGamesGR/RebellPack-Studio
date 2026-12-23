@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react";
-import { api, errText, joinPath, pickPng, type LauncherTarget, type PackMetaInfo } from "../api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api, errText, joinPath, pickFolder, pickPng, type LauncherTarget, type PackMetaInfo } from "../api";
 import { Icon } from "../components/Icon";
 import { useStudio } from "../store";
 
 export default function Deploy() {
-  const { packDir, selectPack, run, addLog, setStatus, showToast, busy, refreshSummary } = useStudio();
+  const { packDir, selectPack, run, addLog, setStatus, showToast, busy, refreshSummary, config, updateConfig } = useStudio();
   const [targets, setTargets] = useState<LauncherTarget[]>([]);
+  const [customDir, setCustomDir] = useState("");
   const [selected, setSelected] = useState("");
   const [installed, setInstalled] = useState<string | null>(null);
   const [detectError, setDetectError] = useState<string | null>(null);
@@ -23,11 +24,45 @@ export default function Deploy() {
       .then((t) => {
         setTargets(t);
         setDetectError(null);
-        if (t.length && !selected) setSelected(t[0].resourcepacks);
+        const saved = config?.custom_resourcepacks || "";
+        if (saved) setCustomDir(saved);
+        setSelected((prev) => prev || saved || (t.length ? t[0].resourcepacks : ""));
       })
       .catch((e) => setDetectError(errText(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // a remembered custom folder from the config (set before/after detection finishes)
+  useEffect(() => {
+    if (config?.custom_resourcepacks && !customDir) {
+      setCustomDir(config.custom_resourcepacks);
+      setSelected((prev) => prev || config.custom_resourcepacks);
+    }
+  }, [config, customDir]);
+
+  const targetList: LauncherTarget[] = useMemo(() => {
+    const list = [...targets];
+    if (customDir && !list.some((t) => t.resourcepacks.toLowerCase() === customDir.toLowerCase())) {
+      list.push({ id: "custom", label: "Custom folder", resourcepacks: customDir, exists: true, kind: "custom" });
+    }
+    return list;
+  }, [targets, customDir]);
+
+  const locateFolder = async () => {
+    const dir = await pickFolder("Choose a resourcepacks folder, a game folder, or a Prism/instance folder");
+    if (!dir) return;
+    try {
+      const rp = await api.resolveResourcepacks(dir);
+      setCustomDir(rp);
+      updateConfig({ custom_resourcepacks: rp });
+      setSelected(rp);
+      addLog(`Deploy target located: ${dir} → ${rp}`, "cmd");
+      showToast("Custom deploy folder set", "ok");
+      setStatus(`Deploy target: ${rp}`);
+    } catch (e) {
+      showToast(errText(e), "error");
+    }
+  };
 
   useEffect(() => {
     setInstalled(null);
@@ -143,19 +178,20 @@ export default function Deploy() {
               <h3>Deploy to a launcher</h3>
               <p className="muted">
                 Exports a clean ZIP of your pack and copies it into the <span className="mono">resourcepacks</span> folder
-                of the instance you pick. Detected from your launchers on this machine.
+                of the instance you pick. Instances are detected from your launchers on this machine — or point at your own
+                instance, game or resourcepacks folder with <strong>Locate folder…</strong>.
               </p>
             </div>
           </div>
           {detectError && <div className="error-card">{detectError}</div>}
-          {targets.length === 0 ? (
+          {targetList.length === 0 ? (
             <div className="empty-inline small">
-              <Icon name="info" size={15} /> No launcher folders were found. Export the pack from Workflow and drop the ZIP
-              into your game's resourcepacks folder manually.
+              <Icon name="info" size={15} /> No launcher folders were found automatically. Use "Locate folder…" to point at
+              your launcher instance or resourcepacks folder.
             </div>
           ) : (
             <div className="launcher-list">
-              {targets.map((t) => (
+              {targetList.map((t) => (
                 <label key={t.id} className={`launcher-row ${selected === t.resourcepacks ? "active" : ""}`}>
                   <input
                     type="radio"
@@ -179,6 +215,9 @@ export default function Deploy() {
           <div className="toolbar-row">
             <button className="btn btn-primary" onClick={() => void exportAndInstall()} disabled={busy || !selected}>
               <Icon name="send" size={15} /> Export & install
+            </button>
+            <button className="btn btn-ghost btn-sm" onClick={() => void locateFolder()} disabled={busy} title="Pick any Prism/MultiMC instance folder, game folder or resourcepacks folder yourself">
+              <Icon name="folder" size={14} /> Locate folder…
             </button>
             {installed && (
               <button className="btn btn-ghost btn-sm" onClick={() => void api.openPath(installed, true).catch(() => undefined)}>

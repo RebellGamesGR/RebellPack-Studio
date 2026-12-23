@@ -335,6 +335,12 @@ pub fn deploy_pack(resourcepacks_dir: String, zip_path: String) -> Result<String
     launchers::deploy_pack(&resourcepacks_dir, &zip_path)
 }
 
+/// Resolve a user-picked folder (resourcepacks, game folder, instance root, …) to its resourcepacks path.
+#[tauri::command]
+pub fn resolve_resourcepacks(path: String) -> String {
+    launchers::resolve_resourcepacks(&path)
+}
+
 #[tauri::command]
 pub fn unpack_zip(zip_path: String) -> Result<String, String> {
     launchers::unpack_zip(&zip_path)

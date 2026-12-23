@@ -545,6 +545,21 @@ fn v3_hygiene_animation_packmeta_preview_and_deploy() {
     let rp = tmp.join("resourcepacks");
     let dest = launchers::deploy_pack(&p(&rp), &p(&zip_src)).unwrap();
     assert!(Path::new(&dest).is_file());
+    // resolving a user-picked folder to its resourcepacks directory
+    assert_eq!(launchers::resolve_resourcepacks(&p(&rp)), p(&rp));
+    let instance = tmp.join("inst\\26.4.1");
+    fs::create_dir_all(instance.join("minecraft\\resourcepacks")).unwrap();
+    assert_eq!(launchers::resolve_resourcepacks(&p(&instance)), p(&instance.join("minecraft\\resourcepacks")));
+    let game = tmp.join("mygame");
+    fs::create_dir_all(game.join("resourcepacks")).unwrap();
+    assert_eq!(launchers::resolve_resourcepacks(&p(&game)), p(&game.join("resourcepacks")));
+    let minecraft_only = tmp.join("inst2\\minecraft");
+    fs::create_dir_all(&minecraft_only).unwrap();
+    assert_eq!(launchers::resolve_resourcepacks(&p(&tmp.join("inst2"))), p(&minecraft_only.join("resourcepacks")));
+    let plain = tmp.join("elsewhere");
+    fs::create_dir_all(&plain).unwrap();
+    assert_eq!(launchers::resolve_resourcepacks(&p(&plain)), p(&plain.join("resourcepacks")));
+    assert_eq!(launchers::resolve_resourcepacks("  "), "");
     let unpacked = launchers::unpack_zip(&p(&zip_src)).unwrap();
     assert!(Path::new(&unpacked).join("pack.mcmeta").is_file());
     assert!(launchers::deploy_pack(&p(&rp), &p(&tmp.join("nope.zip"))).is_err());

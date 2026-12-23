@@ -10,6 +10,7 @@ export type Config = {
   welcome_seen: boolean;
   auto_check_updates: boolean;
   skip_version: string;
+  custom_resourcepacks: string;
 };
 
 export type Issue = {
@@ -246,6 +247,7 @@ export const api = {
   detectLaunchers: () => invoke<LauncherTarget[]>("detect_launchers"),
   deployPack: (resourcepacksDir: string, zipPath: string) =>
     invoke<string>("deploy_pack", { resourcepacksDir, zipPath }),
+  resolveResourcepacks: (path: string) => invoke<string>("resolve_resourcepacks", { path }),
   unpackZip: (zipPath: string) => invoke<string>("unpack_zip", { zipPath }),
 
   // ---------- v3: pack metadata / icon / preview ----------

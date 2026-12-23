@@ -2,6 +2,17 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [3.0.0-beta.4] — 2026-12-23 — BETA
+
+### Deploy: pick any folder yourself ("Locate folder…")
+
+- New button on the Deploy page opens a folder picker so the user can point at whatever they like: a Prism/MultiMC
+  **instance folder** (`…/instances/26.4.1`), a game folder (containing `resourcepacks`), the `resourcepacks` folder
+  itself, or any other folder (a `resourcepacks` subfolder is created there). Resolved server-side by
+  `resolve_resourcepacks` (`launchers.rs`, unit-tested for all four shapes).
+- The chosen folder appears as a selectable "Custom folder" target and is remembered in the config
+  (`custom_resourcepacks`) so it shows up again next time.
+
 ## [3.0.0-beta.3] — 2026-12-23 — BETA
 
 ### Deploy finds portable launchers
@@ -233,3 +244,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [3.0.0-beta.1]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.1
 [3.0.0-beta.2]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.2
 [3.0.0-beta.3]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.3
+[3.0.0-beta.4]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.4

@@ -21,6 +21,9 @@ pub struct Config {
     pub auto_check_updates: bool,
     #[serde(default)]
     pub skip_version: String,
+    /// Folder the user picked manually as a deploy target (resolved to its `resourcepacks` dir).
+    #[serde(default)]
+    pub custom_resourcepacks: String,
 }
 
 impl Default for Config {
@@ -31,6 +34,7 @@ impl Default for Config {
             welcome_seen: false,
             auto_check_updates: true,
             skip_version: String::new(),
+            custom_resourcepacks: String::new(),
         }
     }
 }

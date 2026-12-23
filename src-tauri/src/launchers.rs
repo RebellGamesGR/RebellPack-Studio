@@ -162,6 +162,36 @@ pub fn detect_launchers() -> Vec<LauncherTarget> {
     out
 }
 
+/// Turn a user-picked folder into the `resourcepacks` folder to install into.
+/// Accepts the resourcepacks folder itself, a game folder (containing `resourcepacks`), a Prism/MultiMC
+/// instance root (containing `minecraft/`), or any other folder (→ `<folder>/resourcepacks`).
+pub fn resolve_resourcepacks(input: &str) -> String {
+    let dir = crate::fsutil::trimmed(input.trim());
+    if dir.is_empty() {
+        return String::new();
+    }
+    let p = Path::new(&dir);
+    let base = p
+        .file_name()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if base == "resourcepacks" {
+        return dir.clone();
+    }
+    let mc_rp = p.join("minecraft").join("resourcepacks");
+    if mc_rp.is_dir() {
+        return mc_rp.to_string_lossy().to_string();
+    }
+    let rp = p.join("resourcepacks");
+    if rp.is_dir() {
+        return rp.to_string_lossy().to_string();
+    }
+    if p.join("minecraft").is_dir() {
+        return mc_rp.to_string_lossy().to_string();
+    }
+    rp.to_string_lossy().to_string()
+}
+
 /// Copy an exported pack ZIP into a `resourcepacks` folder (creating the folder if needed).
 pub fn deploy_pack(resourcepacks_dir: &str, zip_path: &str) -> Result<String, String> {
     let zip = Path::new(zip_path);

@@ -55,6 +55,7 @@ const DEFAULT_CONFIG: Config = {
   welcome_seen: false,
   auto_check_updates: true,
   skip_version: "",
+  custom_resourcepacks: "",
 };
 
 type StudioContextValue = {
