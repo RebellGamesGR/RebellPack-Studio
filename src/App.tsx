@@ -12,7 +12,6 @@ import GuiTools from "./pages/GuiTools";
 import Hygiene from "./pages/Hygiene";
 import Inspector from "./pages/Inspector";
 import Models from "./pages/Models";
-import Preview from "./pages/Preview";
 import Repair from "./pages/Repair";
 import Template from "./pages/Template";
 import TextureEditor from "./pages/TextureEditor";
@@ -39,7 +38,6 @@ const NAV: { section: string; items: { id: PageId; label: string; icon: IconName
       { id: "textures", label: "Texture Browser", icon: "image" },
       { id: "editor", label: "Texture Editor", icon: "pencil" },
       { id: "models", label: "Model Editor", icon: "braces" },
-      { id: "preview", label: "Live Preview", icon: "eye" },
       { id: "hygiene", label: "Pack Hygiene", icon: "sparkles" },
       { id: "inspector", label: "Inspector", icon: "search" },
       { id: "gui", label: "GUI Tools", icon: "layout" },
@@ -64,16 +62,15 @@ const META: Record<PageId, { title: string; subtitle: string }> = {
   tools: { title: "All Tools", subtitle: "Every studio tool in one place" },
   validate: { title: "Validator", subtitle: "Health checks for your resource pack" },
   textures: { title: "Texture Browser", subtitle: "Preview, inspect and resize textures" },
-  models: { title: "Model Editor", subtitle: "Edit model JSON and remap texture paths" },
+  models: { title: "Model Editor", subtitle: "Visual model editor with live 3D preview" },
   inspector: { title: "Pack Inspector", subtitle: "Search and inspect every asset" },
-  gui: { title: "GUI Tools", subtitle: "Compare GUI sizes and slice sheets" },
+  gui: { title: "GUI Tools", subtitle: "Check sizes, compare with vanilla and slice sheets" },
   repair: { title: "Diff & Repair", subtitle: "Compare packs, repair issues, launch Blockbench" },
   backups: { title: "Backups", subtitle: "Review and restore repair backups" },
   template: { title: "Template Pack", subtitle: "Create a clean starter pack" },
   guide: { title: "Workflow Guide", subtitle: "Recommended order of operations" },
   about: { title: "About", subtitle: "Version and quick start" },
   editor: { title: "Texture Editor", subtitle: "Paint pixels and edit animation sidecars" },
-  preview: { title: "Live Preview", subtitle: "See models and GUI sheets in context" },
   hygiene: { title: "Pack Hygiene", subtitle: "References, unused textures, duplicates and refactors" },
   vanilla: { title: "Vanilla Library", subtitle: "Browse official vanilla assets and override them" },
   deploy: { title: "Deploy & Pack Info", subtitle: "Install into a launcher and edit pack.mcmeta" },
@@ -109,8 +106,6 @@ function renderPage(page: PageId) {
       return <About />;
     case "editor":
       return <TextureEditor />;
-    case "preview":
-      return <Preview />;
     case "hygiene":
       return <Hygiene />;
     case "vanilla":

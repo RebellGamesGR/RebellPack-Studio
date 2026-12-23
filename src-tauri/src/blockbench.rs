@@ -84,7 +84,7 @@ pub fn open_path(path: &str, reveal: bool) -> Result<(), String> {
     if cfg!(windows) {
         let mut cmd = Command::new("explorer.exe");
         if reveal && p.is_file() {
-            cmd.arg(format!("/select,{}", p.display()));
+            cmd.arg(format!("/select,\"{}\"", p.display()));
         } else {
             cmd.arg(p);
         }
@@ -116,9 +116,16 @@ pub fn open_url(url: &str) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("Only http and https links can be opened.".into());
     }
+    // Never hand a URL to a shell: reject whitespace/control characters and shell metacharacters.
+    if url.chars().any(|c| c.is_control() || c.is_whitespace())
+        || url.contains(['"', '\'', '`', '&', '|', '<', '>', '^'])
+    {
+        return Err("The link contains characters that are not allowed.".into());
+    }
     if cfg!(windows) {
-        Command::new("cmd")
-            .args(["/C", "start", "", url])
+        // rundll32 speaks to the shell association directly — no cmd.exe parsing in between.
+        Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", url])
             .spawn()
             .map_err(|e| format!("Could not open browser: {e}"))?;
     } else if cfg!(target_os = "macos") {

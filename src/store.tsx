@@ -19,7 +19,6 @@ export type PageId =
   | "guide"
   | "about"
   | "editor"
-  | "preview"
   | "hygiene"
   | "vanilla"
   | "deploy";
@@ -104,6 +103,10 @@ type StudioContextValue = {
   openWelcome: () => void;
   closeWelcome: () => void;
 
+  /** Texture the Browser asked the Texture Editor to open (pack-relative), cleared once consumed. */
+  pendingTexture: string | null;
+  setPendingTexture: (rel: string | null) => void;
+
   appVersion: string;
   update: UpdateInfo;
   checkForUpdates: (silent?: boolean) => Promise<void>;
@@ -132,6 +135,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const [confirmReq, setConfirmReq] = useState<ConfirmOptions | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [pendingTexture, setPendingTexture] = useState<string | null>(null);
   const [intentPack, setIntentPack] = useState<{ dir: string; name: string; legacy: boolean } | null>(null);
   const [appVersion, setAppVersion] = useState("");
   const [update, setUpdate] = useState<UpdateInfo>({ status: "idle" });
@@ -532,6 +536,8 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       welcomeOpen,
       openWelcome,
       closeWelcome,
+      pendingTexture,
+      setPendingTexture,
       appVersion,
       update,
       checkForUpdates,
@@ -543,7 +549,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       page, navigate, config, updateConfig, dark, toggleTheme, packDir, setPackDir, selectPack,
       importPack, unloadPack, intentPack, dismissIntent, summary, summaryLoading, refreshSummary, validation, validationLoading, runValidate,
       log, addLog, clearLog, status, busyCount, run, confirmReq, confirm, resolveConfirm,
-      toast, showToast, welcomeOpen, openWelcome, closeWelcome,
+      toast, showToast, welcomeOpen, openWelcome, closeWelcome, pendingTexture,
       appVersion, update, checkForUpdates, installUpdate, skipUpdate, dismissUpdate,
     ],
   );

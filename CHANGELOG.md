@@ -2,6 +2,55 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [3.0.0-beta.15] — 2026-12-24 — BETA
+
+Pre-stable audit: de-duplication, simpler migration, faster editing, security hardening. Same feature set as
+beta.14, minus the duplicate workspace.
+
+### Removed duplicate workspace — Live Preview
+
+The Live Preview page repeated things the pack can already show elsewhere: its model canvas was an older, simpler
+renderer than the Model Editor's visual canvas (no parent chains, no textures inherited from vanilla, no editing),
+and its GUI overlay belonged with the other GUI tools.
+
+- The GUI **Overlay Compare** (your sheet drawn over the official vanilla sheet, opacity slider, vanilla-jar prompt)
+  now lives as a third tab in **GUI Tools**, next to GUI Checker and GUI Sheet Slicer.
+- `src/pages/Preview.tsx` is deleted; the sidebar, All Tools launcher and page metadata no longer list Live Preview.
+- Model previewing lives in the **Model Editor** only (full parent-chain geometry, textures, item definitions).
+
+### Simpler migration
+
+- **Run Migration** now migrates the pack that is already selected when it is an un-migrated 1.12 pack — one click,
+  no folder picker again. The picker only appears when the current pack is already modern (or none is selected).
+
+### Faster editing
+
+- **Paint in editor**: the Texture Browser's selected-texture panel has a button that jumps straight to the Texture
+  Editor with that texture open (via a `pendingTexture` hand-off in the store).
+- Model Editor page subtitle and tool descriptions now reflect the v3 visual editor; All Tools cards updated.
+
+### Security hardening
+
+- **Content-Security-Policy** added to `tauri.conf.json` (`default-src 'self'; script-src 'self'; style-src 'self'
+  'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost; frame-src 'none';
+  object-src 'none'; base-uri 'self'`). Previously the webview ran with no CSP.
+- **`open_url` no longer goes through `cmd.exe`**: on Windows it calls `rundll32.exe url.dll,FileProtocolHandler`
+  directly, and the URL is rejected if it contains whitespace, control characters or any of `" ' ` & | < > ^` — so a
+  crafted link cannot inject shell commands.
+- **Explorer reveal** now quotes the `/select,"path"` argument, so paths with commas or spaces behave.
+- Audited and confirmed safe: ZIP extraction uses `enclosed_name` (zip-slip blocked), vanilla override entries are
+  validated against the client jar's own entry list (no path traversal into the pack), hygiene rename targets reject
+  `..` and `:`, npm production dependencies report 0 vulnerabilities, and no key/secret/password values are tracked in
+  the repository.
+
+### Verified
+
+- `npx tsc --noEmit` clean; Rust `cargo test` 9/9.
+- Installed beta.15: app loads under the new CSP (React UI + Tauri IPC working), sidebar/All Tools no longer list Live
+  Preview, GUI Tools shows three tabs and Overlay Compare renders a pack GUI sheet over vanilla with the opacity
+  slider, Texture Browser → Paint in editor opens that texture in the editor, and Run Migration on a selected 1.12
+  scratch pack runs without the folder picker.
+
 ## [3.0.0-beta.7] — 2026-12-23 — BETA
 
 ### Fix: grass turned magenta after migrating a 1.12 pack

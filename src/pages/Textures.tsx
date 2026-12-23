@@ -52,7 +52,7 @@ function TexThumb({
 }
 
 export default function Textures() {
-  const { packDir, confirm, run, addLog, setStatus, showToast, selectPack, busy } = useStudio();
+  const { packDir, confirm, run, addLog, setStatus, showToast, selectPack, busy, navigate, setPendingTexture } = useStudio();
   const [entries, setEntries] = useState<TextureEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -262,6 +262,16 @@ export default function Textures() {
                   </button>
                   <button className="btn btn-ghost btn-sm" onClick={() => api.openFile(selected.path).catch((e) => showToast(errText(e), "error"))}>
                     <Icon name="image" size={14} /> Open
+                  </button>
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      setPendingTexture(selected.rel);
+                      navigate("editor");
+                    }}
+                    title="Open this texture in the Texture Editor"
+                  >
+                    <Icon name="pencil" size={14} /> Paint in editor
                   </button>
                 </div>
               </>

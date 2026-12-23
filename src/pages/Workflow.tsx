@@ -31,7 +31,13 @@ export default function Workflow() {
   const steps = defaultSteps({ hasPack, validatedClean: validation ? validation.errors === 0 : false, migrateDone: Boolean(lastMigrate) });
 
   const handleMigrate = async () => {
-    const src = await pickFolder("Select the old resource pack to migrate");
+    // If the selected pack is an un-migrated 1.12 pack, migrate it directly (one click, no re-picking).
+    let src: string | null = "";
+    if (packDir && (await api.isLegacyPack(packDir).catch(() => false))) {
+      src = packDir;
+    } else {
+      src = await pickFolder("Select the old resource pack to migrate");
+    }
     if (!src) return;
     const out = `${src.replace(/[\\/]+$/, "")}_26.3`;
     const ok = await confirm({

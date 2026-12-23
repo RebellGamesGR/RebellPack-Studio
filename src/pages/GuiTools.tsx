@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, errText, fmtNumber, pickPng, type GuiReport } from "../api";
+import { api, errText, fmtNumber, joinPath, pickPng, type GuiReport, type TextureEntry } from "../api";
 import { Icon } from "../components/Icon";
 import { useStudio } from "../store";
 
@@ -286,9 +286,198 @@ function SlicerTab() {
   );
 }
 
+
+function imgFromDataUrl(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("image could not be decoded"));
+    img.src = url;
+  });
+}
+
+/** Compare a pack GUI sheet against the official vanilla one at the same path (moved from Live Preview). */
+function OverlayTab() {
+  const { packDir, addLog, showToast } = useStudio();
+  const [textures, setTextures] = useState<TextureEntry[]>([]);
+  const [query, setQuery] = useState("");
+  const [rel, setRel] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [showVanilla, setShowVanilla] = useState(true);
+  const [alpha, setAlpha] = useState(100);
+  const [vanillaAvailable, setVanillaAvailable] = useState<boolean | null>(null);
+  const [hasVanilla, setHasVanilla] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const imgs = useRef<{ pack: HTMLImageElement | null; vanilla: HTMLImageElement | null }>({ pack: null, vanilla: null });
+
+  useEffect(() => {
+    if (!packDir) {
+      setTextures([]);
+      return;
+    }
+    api.listTextures(packDir).then(setTextures).catch(() => setTextures([]));
+    api
+      .vanillaStatus()
+      .then((st) => setVanillaAvailable(st.available))
+      .catch(() => setVanillaAvailable(false));
+    setRel("");
+  }, [packDir]);
+
+  const guiTextures = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return textures
+      .filter((t) => t.rel.includes("/textures/gui/"))
+      .filter((t) => !q || t.rel.toLowerCase().includes(q))
+      .slice(0, 300);
+  }, [textures, query]);
+
+  const drawGui = () => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
+    const pack = imgs.current.pack;
+    const van = imgs.current.vanilla;
+    const size = 560;
+    cv.width = size;
+    cv.height = size;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+    ctx.imageSmoothingEnabled = false;
+    const fit = (img: HTMLImageElement) => {
+      const sc = Math.min(size / img.width, size / img.height, 4);
+      const w = img.width * sc;
+      const h = img.height * sc;
+      return { x: (size - w) / 2, y: (size - h) / 2, w, h };
+    };
+    ctx.fillStyle = "rgba(127,127,127,0.12)";
+    for (let y = 0; y < size; y += 20)
+      for (let x = 0; x < size; x += 20) if (((x + y) / 20) % 2 === 0) ctx.fillRect(x, y, 20, 20);
+    if (van && showVanilla) {
+      const r = fit(van);
+      ctx.globalAlpha = 1;
+      ctx.drawImage(van, r.x, r.y, r.w, r.h);
+    }
+    if (pack) {
+      const r = fit(pack);
+      ctx.globalAlpha = alpha / 100;
+      ctx.drawImage(pack, r.x, r.y, r.w, r.h);
+      ctx.globalAlpha = 1;
+    }
+  };
+
+  useEffect(() => {
+    drawGui();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showVanilla, alpha, rel]);
+
+  const pick = async (r: string) => {
+    if (!packDir) return;
+    setRel(r);
+    setError(null);
+    imgs.current = { pack: null, vanilla: null };
+    try {
+      const packData = await api.loadTexture(joinPath(packDir, r));
+      imgs.current.pack = await imgFromDataUrl(`data:image/png;base64,${packData.b64}`);
+      try {
+        const vb64 = await api.vanillaAssetB64(r);
+        imgs.current.vanilla = await imgFromDataUrl(`data:image/png;base64,${vb64}`);
+      } catch {
+        imgs.current.vanilla = null;
+      }
+      setHasVanilla(Boolean(imgs.current.vanilla));
+      drawGui();
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
+
+  const downloadVanilla = async () => {
+    try {
+      showToast("Downloading the vanilla library…", "info");
+      const st = await api.downloadVanilla();
+      setVanillaAvailable(st.available);
+      showToast("Vanilla library downloaded", "ok");
+      addLog("Vanilla library downloaded", "ok");
+      if (rel) void pick(rel);
+    } catch (e) {
+      showToast(errText(e), "error");
+    }
+  };
+
+  const entry = textures.find((t) => t.rel === rel);
+
+  return (
+    <div className="models-layout">
+      <div className="card models-list-card">
+        <div className="search-field">
+          <Icon name="search" size={15} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filter GUI textures…" spellCheck={false} />
+        </div>
+        <div className="models-list">
+          {guiTextures.map((t) => (
+            <button key={t.rel} className={`model-item ${rel === t.rel ? "active" : ""}`} onClick={() => void pick(t.rel)} title={t.rel}>
+              <Icon name="layout" size={13} />
+              <span className="ellipsis">{t.rel.replace(/^assets\/[^/]+\/textures\//, "")}</span>
+            </button>
+          ))}
+          {guiTextures.length === 0 && <div className="empty-inline small">No GUI textures in this pack.</div>}
+        </div>
+        <div className="models-count muted small">{guiTextures.length} GUI texture(s)</div>
+      </div>
+      <div className="card preview-card">
+        {vanillaAvailable === false && (
+          <div className="banner-warn small">
+            <Icon name="alert" size={14} /> Comparing with vanilla needs the downloaded client jar (~40 MB).{" "}
+            <button className="btn btn-ghost btn-sm" onClick={() => void downloadVanilla()}>
+              <Icon name="download" size={13} /> Download vanilla library
+            </button>
+          </div>
+        )}
+        {error && <div className="error-card">{error}</div>}
+        {rel ? (
+          <>
+            <div className="editor-head">
+              <span className="mono ellipsis">{rel}</span>
+              {entry && entry.width ? (
+                <span className="badge badge-muted">
+                  {entry.width}×{entry.height}
+                </span>
+              ) : null}
+            </div>
+            <div className="preview-stage preview-stage-free">
+              <canvas ref={canvasRef} className="gui-canvas pixelated" />
+            </div>
+            <div className="gui-controls">
+              <label className="checkbox">
+                <input type="checkbox" checked={showVanilla} onChange={(e) => setShowVanilla(e.target.checked)} disabled={vanillaAvailable === false} />
+                <span>Show vanilla underneath{vanillaAvailable === false ? " (download the vanilla library)" : ""}</span>
+              </label>
+              <label className="field-inline grow">
+                <span className="small muted">Pack opacity {alpha}%</span>
+                <input type="range" min={0} max={100} value={alpha} onChange={(e) => setAlpha(Number(e.target.value))} />
+              </label>
+            </div>
+            <div className="muted small">
+              {hasVanilla
+                ? "The pack's sheet is drawn over the official vanilla texture at the same path; lower the opacity to see through."
+                : "No vanilla counterpart found for this path (custom or renamed sheet), so only the pack's version is drawn."}
+            </div>
+          </>
+        ) : (
+          <div className="empty-inline grow-center">
+            <Icon name="eye" size={22} />
+            <span>Pick a GUI texture on the left to compare it with the official vanilla sheet — lower the opacity to see through.</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function GuiTools() {
   const { packDir, selectPack } = useStudio();
-  const [tab, setTab] = useState<"checker" | "slicer">("checker");
+  const [tab, setTab] = useState<"checker" | "overlay" | "slicer">("checker");
 
   if (!packDir) {
     return (
@@ -298,7 +487,7 @@ export default function GuiTools() {
             <Icon name="layout" size={40} />
           </div>
           <h2>GUI checker &amp; slicer</h2>
-          <p>Select a pack to compare GUI sheets with vanilla 26.4.1 sizes, or open any PNG to slice it into tiles.</p>
+          <p>Select a pack to compare GUI sheets with vanilla 26.4.1 sizes, overlay them on the vanilla sheet, or open any PNG to slice it into tiles.</p>
           <button className="btn btn-primary btn-lg" onClick={() => void selectPack()}>
             <Icon name="folder" size={18} /> Select pack folder
           </button>
@@ -314,11 +503,14 @@ export default function GuiTools() {
           <button className={`tab ${tab === "checker" ? "active" : ""}`} onClick={() => setTab("checker")}>
             <Icon name="shield" size={15} /> GUI Checker
           </button>
+          <button className={`tab ${tab === "overlay" ? "active" : ""}`} onClick={() => setTab("overlay")}>
+            <Icon name="eye" size={15} /> Overlay Compare
+          </button>
           <button className={`tab ${tab === "slicer" ? "active" : ""}`} onClick={() => setTab("slicer")}>
             <Icon name="sliders" size={15} /> GUI Sheet Slicer
           </button>
         </div>
-        {tab === "checker" ? <CheckerTab /> : <SlicerTab />}
+        {tab === "checker" ? <CheckerTab /> : tab === "overlay" ? <OverlayTab /> : <SlicerTab />}
       </div>
     </div>
   );

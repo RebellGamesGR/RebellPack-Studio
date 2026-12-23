@@ -41,9 +41,9 @@ the studio works on whatever pack the user selects.
 | --- | --- |
 | ![Workflow](docs/screenshots/workflow.png) | ![Dashboard light theme](docs/screenshots/dashboard-light.png) |
 
-| Model editor — visual canvas | Live preview |
+| Model editor — visual canvas | |
 | --- | --- |
-| ![Model editor](docs/screenshots/model-editor.png) | ![Live preview](docs/screenshots/live-preview.png) |
+| ![Model editor](docs/screenshots/model-editor.png) | |
 
 | Texture editor | Pack hygiene |
 | --- | --- |
@@ -182,12 +182,11 @@ panorama sides — those are rebuilt by the game or by the repair step).
 | **Vanilla Library** | Downloaded 26.4.1 client jar: browse all vanilla assets, preview, override into the pack |
 | **Deploy & Pack Info** | Launcher detection + "Export & install" into resourcepacks, `pack.mcmeta` editor, `pack.png` icon setter |
 | **Texture Browser** | Searchable PNG grid, preview, dimensions, reveal/open, single and batch resize |
-| **Texture Editor** | Pixel editor (pencil, eraser, fill, picker, palette swap, flip/rotate, undo) + `.png.mcmeta` animation editor with strip preview |
-| **Live Preview** | Model JSON cube / flat-sprite preview with resolved textures, and GUI sheet overlay against vanilla |
+| **Texture Editor** | Pixel editor (pencil, eraser, fill, picker, palette swap, flip/rotate, undo) + `.png.mcmeta` animation editor with strip preview; reachable one click from the Texture Browser (**Paint in editor**) |
 | **Pack Hygiene** | Reference checker, unused textures, duplicates, find & replace with diff preview, rename texture with reference update |
-| **Model Editor** | Model JSON list + editor, JSON validation, texture path remap (single or all models) |
+| **Model Editor** | Visual 3D editor with inherited-geometry preview, drag/resize handles, presets, texture picker, vanilla models and item definitions — plus raw JSON and bulk texture-path remap |
 | **Inspector** | Searchable file table with metadata; double-click opens the file |
-| **GUI Tools** | GUI Checker and GUI Sheet Slicer in tabs |
+| **GUI Tools** | GUI Checker, Overlay Compare (pack sheet drawn over vanilla with an opacity slider) and GUI Sheet Slicer in tabs |
 | **Diff & Repair** | Asset diff, one-click repair with backup, Blockbench launch |
 | **Backups** | List backups beside the pack and restore to a new folder |
 | **Template Pack** | Starter pack generator (name, resolution, output folder) |
@@ -362,8 +361,8 @@ pack-specific path ever sneaks back in.
 
 ## Limitations and roadmap
 
-- This release is a **beta**: the new workspaces (Texture Editor, Live Preview, Pack Hygiene, Vanilla Library,
-  Deploy) are feature-complete and covered by the Rust tests, but have had a shorter round of real-world polish.
+- This release is a **beta**: the new workspaces (Texture Editor, Pack Hygiene, Vanilla Library, Deploy) are
+  feature-complete and covered by the Rust tests, but have had a shorter round of real-world polish.
 - The Vanilla Library download and the update check are the only features that use the network (both optional).
   Model previews resolve parent chains from the vanilla jar only once it has been downloaded; without it, parents
   fall back to heuristic cube detection.

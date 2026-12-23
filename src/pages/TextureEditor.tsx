@@ -39,7 +39,7 @@ const DEFAULT_ANIM = `{
 `;
 
 export default function TextureEditor() {
-  const { packDir, selectPack, addLog, setStatus, showToast, run, busy, refreshSummary, confirm } = useStudio();
+  const { packDir, selectPack, addLog, setStatus, showToast, run, busy, refreshSummary, confirm, pendingTexture, setPendingTexture } = useStudio();
   const [textures, setTextures] = useState<TextureEntry[]>([]);
   const [query, setQuery] = useState("");
   const [current, setCurrent] = useState<TextureEntry | null>(null);
@@ -173,6 +173,18 @@ export default function TextureEditor() {
   };
 
   // ---- confirm bridge removed: `confirm` comes straight from the studio context ----
+
+  // a texture picked in the Texture Browser ("Paint in editor") opens here automatically
+  useEffect(() => {
+    if (!pendingTexture || textures.length === 0) return;
+    const entry = textures.find((t) => t.rel === pendingTexture);
+    setPendingTexture(null);
+    if (entry) {
+      setQuery("");
+      void openTexture(entry);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingTexture, textures]);
 
   const pushUndo = () => {
     const d = dataRef.current;
