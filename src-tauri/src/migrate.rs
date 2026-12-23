@@ -1,7 +1,7 @@
 //! Portable 1.12 -> 26.x resource pack migration (port of tools/migrate_pack.py).
 
 use serde::Serialize;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -271,6 +271,34 @@ pub fn direct_paths(old_rel: &str) -> BTreeSet<String> {
     direct
 }
 
+/// True when the rename map has an entry for this legacy name but its intended target
+/// (`assets/minecraft/textures/{cat}/{new}{ext}`) does not exist in the target version.
+/// Such an entry is stale, and the same-file-name sweep in `candidate_paths` must not be
+/// allowed to rescue it somewhere semantically unrelated (1.12 `blocks/tallgrass.png` once
+/// landed in `textures/colormap/grass.png`, turning grass magenta in game).
+fn stale_map_target(rel: &str, tp: &HashSet<String>) -> bool {
+    let Some(inner) = rel.strip_prefix("assets/minecraft/") else {
+        return false;
+    };
+    let reorg = dir_reorg(inner);
+    let maps = rename_maps();
+    for (prefix, map) in [
+        ("textures/block/", &maps.block),
+        ("textures/item/", &maps.item),
+        ("textures/entity/", &maps.entity),
+    ] {
+        if let Some(name) = reorg.strip_prefix(prefix) {
+            let (b, e) = split_ext(name);
+            if let Some(new) = map.get(b) {
+                let direct = format!("assets/minecraft/{prefix}{new}{e}");
+                return !tp.contains(&direct);
+            }
+            return false;
+        }
+    }
+    false
+}
+
 /// Files that are regenerated or obsolete in the modern format and are not copied.
 pub fn should_skip(rel: &str) -> bool {
     if rel.ends_with(".DS_Store") || rel.contains("/.") {
@@ -334,11 +362,17 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
         }
         let cands = candidate_paths(&rel, &base_to_paths);
         // The pack's root metadata files are always valid destinations (rewritten/copied below).
-        let inscope: Vec<String> = cands
-            .iter()
-            .filter(|c| tp.contains(*c) || *c == "pack.mcmeta" || *c == "pack.png")
-            .cloned()
-            .collect();
+        // A stale rename-map entry must not be rescued by a same-basename match elsewhere.
+        let stale = stale_map_target(&rel, tp);
+        let inscope: Vec<String> = if stale {
+            Vec::new()
+        } else {
+            cands
+                .iter()
+                .filter(|c| tp.contains(*c) || *c == "pack.mcmeta" || *c == "pack.png")
+                .cloned()
+                .collect()
+        };
 
         let chosen: String;
         if !inscope.is_empty() {

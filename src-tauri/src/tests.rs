@@ -571,6 +571,36 @@ fn v3_hygiene_animation_packmeta_preview_and_deploy() {
     fs::write(legacy_fmt.join("pack.mcmeta"), r#"{"pack":{"pack_format":4,"description":"x"}}"#).unwrap();
     assert!(export::export_pack(&p(&legacy_fmt)).is_err());
     assert!(!export::is_legacy_pack(&pack));
+
+    // --- rename map invariant + grass mapping regression (beta.7) ---
+    let maps = data::rename_maps();
+    let tp = data::target_paths();
+    let mut stale = Vec::new();
+    for (cat, map) in [("block", &maps.block), ("item", &maps.item), ("entity", &maps.entity)] {
+        for (old, new) in map {
+            let direct = format!("assets/minecraft/textures/{cat}/{new}.png");
+            if !tp.contains(&direct) {
+                stale.push(format!("{cat}/{old} -> {new}"));
+            }
+        }
+    }
+    assert!(stale.is_empty(), "rename map entries with a non-existent target: {stale:?}");
+    assert_eq!(maps.block.get("tallgrass").map(String::as_str), Some("short_grass"));
+    let src_leg = tmp.join("legacy_grass");
+    fs::create_dir_all(src_leg.join("assets/minecraft/textures/blocks")).unwrap();
+    fs::write(src_leg.join("pack.mcmeta"), r#"{"pack":{"pack_format":3,"description":"x"}}"#).unwrap();
+    write_solid_png(&src_leg.join("assets/minecraft/textures/blocks/tallgrass.png"), 16, 16, [0, 255, 0, 255]);
+    let mig = migrate::migrate_pack(&p(&src_leg), Some(p(&tmp.join("legacy_grass_26.3")))).unwrap();
+    let mo = PathBuf::from(&mig.out_dir);
+    assert!(mo.join("assets/minecraft/textures/block/short_grass.png").is_file(), "tallgrass -> block/short_grass.png");
+    assert!(!mo.join("assets/minecraft/textures/colormap/grass.png").exists(), "must not map grass into colormap/");
+    // a wrong-sized colormap is flagged by the validator
+    let cm_pack = tmp.join("cm_pack");
+    fs::create_dir_all(cm_pack.join("assets/minecraft/textures/colormap")).unwrap();
+    fs::write(cm_pack.join("pack.mcmeta"), r#"{"pack":{"min_format":97,"max_format":104,"description":"x"}}"#).unwrap();
+    write_solid_png(&cm_pack.join("assets/minecraft/textures/colormap/grass.png"), 32, 32, [100, 100, 100, 255]);
+    let vr = validate::validate_pack(&p(&cm_pack)).unwrap();
+    assert!(vr.issues.iter().any(|i| i.message.contains("colormaps must be 256×256")), "{:?}", vr.issues);
     let unpacked = launchers::unpack_zip(&p(&zip_src)).unwrap();
     assert!(Path::new(&unpacked).join("pack.mcmeta").is_file());
     assert!(launchers::deploy_pack(&p(&rp), &p(&tmp.join("nope.zip"))).is_err());

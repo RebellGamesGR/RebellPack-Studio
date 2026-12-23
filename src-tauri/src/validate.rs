@@ -109,6 +109,7 @@ pub fn validate_pack(pack_dir: &str) -> Result<ValidateResult, String> {
     let mut bad_png: u32 = 0;
     let mut json_bad: u32 = 0;
     let mut bad_names: u32 = 0;
+    let mut bad_colormaps: u32 = 0;
     let mut total: u32 = 0;
 
     for full in fsutil::walk_files(root) {
@@ -127,6 +128,21 @@ pub fn validate_pack(pack_dir: &str) -> Result<ValidateResult, String> {
             if let Err(e) = pngutil::verify(&full) {
                 bad_png += 1;
                 push(&mut issues, format!("ERROR: bad PNG {rel} ({e})"));
+            }
+        }
+        // Colormaps must be 256x256 — a stray texture mapped into textures/colormap/ breaks
+        // grass and foliage tinting in game (grass turns magenta).
+        if low.contains("/textures/colormap/") && low.ends_with(".png") {
+            if let Ok((w, h)) = pngutil::file_dims(&full) {
+                if (w, h) != (256, 256) {
+                    bad_colormaps += 1;
+                    if bad_colormaps <= 10 {
+                        push(
+                            &mut issues,
+                            format!("WARN: {rel} is {w}×{h}; colormaps must be 256×256 or grass/foliage tint breaks"),
+                        );
+                    }
+                }
             }
         }
         if low.ends_with(".json") || low.ends_with(".mcmeta") {
@@ -164,6 +180,7 @@ pub fn validate_pack(pack_dir: &str) -> Result<ValidateResult, String> {
     if json_bad > 0 {
         errors += json_bad;
     }
+    warnings += bad_colormaps;
     if bad_png == 0 {
         push(&mut issues, format!("OK: all {png_count} PNGs decoded"));
     } else {

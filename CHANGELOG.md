@@ -2,6 +2,26 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [3.0.0-beta.7] — 2026-12-23 — BETA
+
+### Fix: grass turned magenta after migrating a 1.12 pack
+
+- **Cause**: the rename map had `tallgrass → grass`; since `textures/block/grass.png` does not exist in 26.x, the
+  same-filename fallback matched `textures/colormap/grass.png` (the biome grass colormap) and the pack's 32×32
+  transparent `tallgrass.png` was written there. That replaced the tint colormap in game, so grass rendered magenta.
+- **Rename map audit against the 26.4.1 vanilla client**: fixed stale targets — `tallgrass → short_grass`,
+  `anvil_slightly_damaged → chipped_anvil_top`, `anvil_very_damaged → damaged_anvil_top`,
+  `enchanting_table_base → enchanting_table_bottom`, `end_portal_frame_empty → end_portal_frame_top`,
+  `snowman → snow_golem/snow_golem`, llama decor → `equipment/llama_body/*`, llama body entries dropped (names are
+  `llama/llama_*` again). Removed entries with no modern equivalent: carpet textures (carpets use wool), pressure-plate
+  textures (use planks), `piston_normal`, `piston_inventory_*`, `map_filled_markings`, item `houstonia`/`paeonia`.
+  Every remaining map entry now points at a file that exists in vanilla 26.4.1 (asserted by a unit test).
+- **Migrator guard**: when a rename-map entry's target does not exist in the target version, same-basename matches in
+  other folders are no longer allowed to rescue it — the file stays unresolved instead of landing in a wrong folder.
+- **Validator**: a colormap that is not 256×256 (e.g. a stray texture in `textures/colormap/`) is now flagged with a
+  warning explaining that grass/foliage tint will break.
+- Python `tools/rename_maps.json` synced.
+
 ## [3.0.0-beta.6] — 2026-12-23 — BETA
 
 ### Ask on import · Unload pack · Visual model editor
@@ -274,3 +294,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [3.0.0-beta.4]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.4
 [3.0.0-beta.5]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.5
 [3.0.0-beta.6]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.6
+[3.0.0-beta.7]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.7
