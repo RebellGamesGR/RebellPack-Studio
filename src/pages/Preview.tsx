@@ -126,7 +126,10 @@ export default function Preview() {
     setInfo(null);
     setTexByVar({});
     try {
-      const res = await api.previewModel(packDir, `assets/minecraft/models/${rel}`);
+      const res = await api.previewModel(
+        packDir,
+        rel.startsWith("items/") ? `assets/minecraft/${rel}` : `assets/minecraft/models/${rel}`,
+      );
       setInfo(res);
       addLog(`Preview: ${rel} — ${res.textures.length} texture(s)${res.cube ? " (block cube)" : " (flat item)"}`, "cmd");
       const loaded: Record<string, HTMLImageElement | null> = {};
@@ -411,7 +414,11 @@ export default function Preview() {
                 {info ? (
                   <>
                     <div className="editor-head">
-                      <span className="mono ellipsis">{info.model.replace("assets/minecraft/models/", "")}</span>
+                      <span className="mono ellipsis">
+                        {info.definition
+                          ? `${info.definition.replace("assets/minecraft/", "")} → ${info.model.replace("assets/minecraft/models/", "")}`
+                          : info.model.replace("assets/minecraft/models/", "")}
+                      </span>
                       <span className={`badge ${info.cube ? "badge-ok" : "badge-muted"}`}>{info.cube ? "block cube" : "flat item"}</span>
                     </div>
                     <div className="preview-stage preview-stage-free">

@@ -556,6 +556,19 @@ fn v3_hygiene_animation_packmeta_preview_and_deploy() {
     assert!(all.in_pack && all.png_rel == "assets/minecraft/textures/block/used.png");
     let bad = preview::resolve_model(&p(&pack), "assets/minecraft/models/block/bad.json").unwrap();
     assert!(bad.missing.iter().any(|s| s.contains("block/nope")), "{:?}", bad.missing);
+    // modern item definitions (assets/minecraft/items/*.json) resolve to the model they point at
+    let itdef = pack.join("assets/minecraft/items/demo_item.json");
+    fs::create_dir_all(itdef.parent().unwrap()).unwrap();
+    fs::write(&itdef, r#"{"model":{"type":"minecraft:model","model":"minecraft:block/m"}}"#).unwrap();
+    let di = preview::resolve_model(&p(&pack), "items/demo_item.json").unwrap();
+    assert!(di.model.ends_with("assets/minecraft/models/block/m.json"), "{}", di.model);
+    assert!(di.definition.ends_with("assets/minecraft/items/demo_item.json"), "{}", di.definition);
+    let dm = preview::read_model_source(&p(&pack), "items/demo_item.json").unwrap();
+    assert_eq!(dm.source, "pack");
+    assert!(dm.text.contains("minecraft:block/m"));
+    let listing = preview::list_all_models(&p(&pack));
+    assert!(listing.pack.iter().any(|r| r == "items/demo_item.json"), "{:?}", listing.pack);
+    assert!(listing.vanilla.iter().any(|r| r == "items/oak_door.json"));
 
     // --- deploy + unpack ---
     let zip_src = tmp.join("export.zip");

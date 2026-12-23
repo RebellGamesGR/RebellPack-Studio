@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, baseName, fmtNumber, pickFolder, type MigrateResult } from "../api";
+import { api, baseName, fmtNumber, pickFolder, type MigrateResult, type RefReport, type ValidateResult } from "../api";
 import { Icon } from "../components/Icon";
 import { LogPanel } from "../components/LogPanel";
 import { Stepper, defaultSteps } from "../components/Stepper";
@@ -25,6 +25,7 @@ export default function Workflow() {
     busy,
   } = useStudio();
   const [lastMigrate, setLastMigrate] = useState<MigrateResult | null>(null);
+  const [health, setHealth] = useState<{ refs: RefReport; v: ValidateResult } | null>(null);
 
   const hasPack = Boolean(packDir) && Boolean(summary?.exists);
   const steps = defaultSteps({ hasPack, validatedClean: validation ? validation.errors === 0 : false, migrateDone: Boolean(lastMigrate) });
@@ -39,6 +40,7 @@ export default function Workflow() {
       confirmLabel: "Start migration",
     });
     if (!ok) return;
+    setHealth(null);
     const res = await run("Migrating pack…", async () => {
       addLog(`Migrating ${src} → ${out}`, "cmd");
       const r = await api.migratePack(src, out);
@@ -55,6 +57,24 @@ export default function Workflow() {
       setLastMigrate(res);
       setPackDir(res.outDir);
       showToast(`Migrated to ${baseName(res.outDir)}`, "ok");
+      // Health check straight after migrating: validation + broken texture/model references.
+      const checks = await run("Checking the migrated pack…", async () => {
+        const [v, refs] = await Promise.all([api.validatePack(res.outDir), api.checkReferences(res.outDir)]);
+        const bad = v.errors > 0 || refs.missing.length > 0;
+        addLog(
+          `Health check: ${v.errors} validation error(s), ${v.warnings} warning(s) · ${refs.references} reference(s) in ${refs.files} JSON file(s), ${refs.missing.length} missing`,
+          bad ? "warn" : "ok",
+        );
+        return { v, refs };
+      });
+      if (checks) {
+        setHealth(checks);
+        setStatus(
+          checks.v.errors > 0 || checks.refs.missing.length > 0
+            ? `Migration done — health check found ${checks.refs.missing.length} missing reference(s), ${checks.v.errors} error(s)`
+            : "Migration done — health check clean",
+        );
+      }
     }
   };
 
@@ -193,6 +213,35 @@ export default function Workflow() {
               </div>
             ))}
           </div>
+          {health && (
+            <div className={`health-row ${health.v.errors > 0 || health.refs.missing.length > 0 ? "health-bad" : "health-good"}`}>
+              <div className="health-head">
+                <Icon name={health.v.errors > 0 || health.refs.missing.length > 0 ? "alert" : "check"} size={15} />
+                <strong>Migration health check</strong>
+                <span className={`badge ${health.v.errors > 0 || health.refs.missing.length > 0 ? "badge-warn" : "badge-ok"}`}>
+                  {health.v.errors > 0 || health.refs.missing.length > 0
+                    ? `${health.refs.missing.length} missing reference(s), ${health.v.errors} validation error(s)`
+                    : "Clean — nothing missing"}
+                </span>
+              </div>
+              <div className="muted small">
+                Validation: {health.v.errors} error(s), {health.v.warnings} warning(s) · References:{" "}
+                {fmtNumber(health.refs.references)} across {health.refs.files} JSON file(s), {health.refs.missing.length} missing
+              </div>
+              {health.refs.missing.length > 0 && (
+                <details className="unresolved">
+                  <summary>Show missing references ({health.refs.missing.length})</summary>
+                  <div className="unresolved-list">
+                    {health.refs.missing.slice(0, 200).map((m, i) => (
+                      <div key={i}>
+                        {m.file} — {m.reference} → {m.expected} ({m.kind})
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
+            </div>
+          )}
           {lastMigrate.unresolved.length > 0 && (
             <details className="unresolved">
               <summary>

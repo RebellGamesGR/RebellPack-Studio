@@ -273,12 +273,31 @@ function hitTestElement(px: number, py: number, els: ModelElement[], view: View)
   return best ? (best as { index: number }).index : null;
 }
 
+/** Projected face-centre handles of an element (for drag-to-resize). */
+function faceHandlesFor(el: ModelElement, view: View) {
+  const f = num3(el.from, [0, 0, 0]);
+  const t = num3(el.to, [16, 16, 16]);
+  const b = viewBasis(view);
+  const out: { face: FaceName; axis: 0 | 1 | 2; positive: boolean; x: number; y: number }[] = [];
+  for (const face of FACES) {
+    const corners = faceCorners(f, t, face).map((c) => rotatePoint(c, el.rotation));
+    const proj = corners.map((c) => projectWith(c, b, view));
+    const x = proj.reduce((a, q) => a + q.x, 0) / 4;
+    const y = proj.reduce((a, q) => a + q.y, 0) / 4;
+    const axis: 0 | 1 | 2 = face === "north" || face === "south" ? 2 : face === "west" || face === "east" ? 0 : 1;
+    const positive = face === "south" || face === "east" || face === "up";
+    out.push({ face, axis, positive, x, y });
+  }
+  return out;
+}
+
 function drawScene(
   canvas: HTMLCanvasElement,
   model: ModelJson,
   images: Record<string, HTMLImageElement | null>,
   selected: number | null,
   view: View,
+  handleEl: ModelElement | null = null,
 ) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
@@ -408,6 +427,20 @@ function drawScene(
     ctx.font = "18px sans-serif";
     ctx.textAlign = "center";
     ctx.fillText("No faces to show — add a cube or a face texture.", W / 2, H / 2);
+  }
+
+  // drag-to-resize handles on the selected cube's faces
+  if (handleEl) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (const h of faceHandlesFor(handleEl, view)) {
+      ctx.save();
+      ctx.fillStyle = "rgba(245,158,11,0.95)";
+      ctx.strokeStyle = "rgba(255,255,255,0.92)";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(h.x - 4.5, h.y - 4.5, 9, 9);
+      ctx.strokeRect(h.x - 4.5, h.y - 4.5, 9, 9);
+      ctx.restore();
+    }
   }
 }
 
@@ -546,7 +579,18 @@ export function ModelVisual({
   const [drag, setDrag] = useState<{ index: number; from: Vec3; to: Vec3 } | null>(null);
   type DragState =
     | { kind: "rotate"; startX: number; startY: number; yaw: number; pitch: number }
-    | { kind: "move"; index: number; startX: number; startY: number; from: Vec3; to: Vec3; curFrom: Vec3; curTo: Vec3 };
+    | {
+        kind: "move";
+        index: number;
+        startX: number;
+        startY: number;
+        from: Vec3;
+        to: Vec3;
+        curFrom: Vec3;
+        curTo: Vec3;
+        axis?: 0 | 1 | 2;
+        positive?: boolean;
+      };
   const dragRef = useRef<DragState | null>(null);
   const [images, setImages] = useState<Record<string, HTMLImageElement | null>>({});
   const [urls, setUrls] = useState<Record<string, string>>({});
@@ -674,7 +718,10 @@ export function ModelVisual({
 
   // redraw whenever the model (incl. inherited geometry), the loaded images, selection or view changes
   useEffect(() => {
-    if (canvasRef.current) drawScene(canvasRef.current, renderModel, images, sel, view);
+    if (!canvasRef.current) return;
+    const rEls = renderModel.elements ?? [];
+    const handleEl = elements.length > 0 && sel !== null ? rEls[sel] ?? null : null;
+    drawScene(canvasRef.current, renderModel, images, sel, view, handleEl);
   }, [renderModel, images, sel, urls, view]);
 
   // wheel zoom (non-passive so preventDefault works)
@@ -707,6 +754,28 @@ export function ModelVisual({
     } catch {
       /* synthetic events have no capture */
     }
+    // a face handle of the selected cube starts a resize drag
+    if (sel !== null && elements.length > 0 && elements[sel]) {
+      const handle = faceHandlesFor(elements[sel], view).find((h) => Math.hypot(h.x - pt.x, h.y - pt.y) <= 11);
+      if (handle) {
+        const from = num3(elements[sel].from, [0, 0, 0]);
+        const to = num3(elements[sel].to, [16, 16, 16]);
+        dragRef.current = {
+          kind: "move",
+          index: sel,
+          startX: pt.x,
+          startY: pt.y,
+          from,
+          to,
+          curFrom: from,
+          curTo: to,
+          axis: handle.axis,
+          positive: handle.positive,
+        };
+        setDrag({ index: sel, from, to });
+        return;
+      }
+    }
     const hit = elements.length > 0 ? hitTestElement(pt.x, pt.y, elements, view) : null;
     if (hit !== null) {
       setSelected(hit);
@@ -735,6 +804,30 @@ export function ModelVisual({
     }
     const b = viewBasis(view);
     const S = VIEW_S * view.zoom;
+    if (d.axis !== undefined) {
+      // resize along the handle's axis: project the screen delta onto that axis' screen direction
+      const ra = b.right[d.axis];
+      const ua = b.up[d.axis];
+      const denom = ra * ra + ua * ua;
+      const comp = denom > 1e-6 ? (dx * ra + -dy * ua) / (S * denom) : 0;
+      const delta = Math.round(comp * 4) / 4;
+      const clampR = (v: number) => Math.max(-16, Math.min(32, v));
+      const nf: Vec3 = [...d.from];
+      const nt: Vec3 = [...d.to];
+      if (d.positive) {
+        let want = clampR(d.to[d.axis] + delta);
+        if (want < nf[d.axis] + 0.25) want = nf[d.axis] + 0.25;
+        nt[d.axis] = want;
+      } else {
+        let want = clampR(d.from[d.axis] + delta);
+        if (want > nt[d.axis] - 0.25) want = nt[d.axis] - 0.25;
+        nf[d.axis] = want;
+      }
+      d.curFrom = nf;
+      d.curTo = nt;
+      setDrag({ index: d.index, from: nf, to: nt });
+      return;
+    }
     let move: Vec3 = [0, 0, 0];
     if (e.shiftKey) {
       const k = -dy / (b.up[1] * S || 1);
@@ -981,7 +1074,10 @@ export function ModelVisual({
           />
         </div>
         <div className="mv-view-bar">
-          <span className="muted small">Drag the canvas to rotate · drag a cube to move it · hold Shift to lift · wheel to zoom</span>
+          <span className="muted small">
+            Drag a cube to move it · drag a face dot to resize · hold Shift to lift · drag empty space to rotate · wheel to
+            zoom
+          </span>
           <button className="btn btn-ghost btn-sm" onClick={() => setView(DEFAULT_VIEW)} title="Back to the default isometric view">
             <Icon name="refresh" size={13} /> Reset view
           </button>

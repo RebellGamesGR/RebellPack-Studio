@@ -22,6 +22,20 @@ All notable changes to RebellPack Studio are documented here. The format follows
   warning explaining that grass/foliage tint will break.
 - Python `tools/rename_maps.json` synced.
 
+## [3.0.0-beta.13] — 2026-12-23 — BETA
+
+### Migration health check · modern item definitions · drag-to-resize
+
+- **Health check after migrating** — Workflow now validates the migrated pack and runs the reference checker straight
+  after a migration: a card shows validation errors/warnings, references checked and missing count, with the list of
+  missing references (file, reference, expected path, kind). A clean migration reads "Clean — nothing missing".
+- **Item definitions (`assets/minecraft/items/*.json`)** — listed alongside models (pack + all 1,686 vanilla ones).
+  Preview resolves a definition to the model it points at (`items/oak_door.json → item/oak_door`) and renders it; the
+  Model Editor opens definitions as JSON with an info card and an **Open model** button that jumps to the visual editor
+  for the linked model. `resolve_model` / `read_model_source` / `list_all_models` handle `items/` paths.
+- **Drag-to-resize** — the selected cube shows amber face handles; drag one to change that side's From/To coordinate
+  (snapped to 0.25, keeping at least 0.25 thickness), one undo step on release, Shift-lift and drag-to-move still work.
+
 ## [3.0.0-beta.12] — 2026-12-23 — BETA
 
 ### Direct manipulation on the model preview canvas
@@ -375,3 +389,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [3.0.0-beta.10]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.10
 [3.0.0-beta.11]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.11
 [3.0.0-beta.12]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.12
+[3.0.0-beta.13]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.13

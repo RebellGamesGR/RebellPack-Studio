@@ -86,7 +86,20 @@ export default function Models() {
       return { ok: false, error: e instanceof Error ? e.message : "Invalid JSON" };
     }
   }, [content]);
-  const visualOk = parsed.ok && mode === "visual";
+  const isItemDef = Boolean(current && current.startsWith("items/"));
+  const visualOk = parsed.ok && mode === "visual" && !isItemDef;
+
+  // item definitions point at a model: {"model": {"type": "minecraft:model", "model": "minecraft:item/oak_door"}}
+  const defModelRef = useMemo(() => {
+    if (!parsed.ok || !isItemDef) return null;
+    const m = parsed.value.model as unknown;
+    if (typeof m === "string") return m;
+    if (m && typeof m === "object" && typeof (m as Record<string, unknown>).model === "string") {
+      return (m as Record<string, unknown>).model as string;
+    }
+    return null;
+  }, [parsed, isItemDef]);
+  const defModelRel = defModelRef ? defModelRef.replace(/^minecraft:/, "") + ".json" : null;
 
   const onVisualChange = (next: ModelJson) => {
     editContent(JSON.stringify(next, null, 2) + "\n");
@@ -121,6 +134,7 @@ export default function Models() {
     try {
       const res = await api.readModelSource(packDir, rel);
       setCurrent(rel);
+      setMode(rel.startsWith("items/") ? "json" : "visual");
       setSource(res.source === "vanilla" ? "vanilla" : "pack");
       setContent(res.text);
       setSaved(res.text);
@@ -392,8 +406,14 @@ export default function Models() {
                 <button
                   className={`mode-tab ${mode === "visual" ? "active" : ""}`}
                   onClick={() => setMode("visual")}
-                  disabled={!parsed.ok}
-                  title={parsed.ok ? "Edit cubes, faces and textures visually" : `Fix the JSON first: ${parsed.ok ? "" : parsed.error}`}
+                  disabled={!parsed.ok || isItemDef}
+                  title={
+                    isItemDef
+                      ? "Item definitions are edited as JSON — open the model they point at to use the visual editor"
+                      : parsed.ok
+                        ? "Edit cubes, faces and textures visually"
+                        : `Fix the JSON first: ${parsed.ok ? "" : parsed.error}`
+                  }
                 >
                   <Icon name="cube" size={13} /> Visual
                 </button>
@@ -416,7 +436,29 @@ export default function Models() {
               </span>
             )}
           </div>
-          {current && mode === "visual" && !parsed.ok ? (
+          {current && isItemDef ? (
+            <div className="def-card">
+              <div className="banner-warn small">
+                <Icon name="info" size={14} /> This is a modern <strong>item definition</strong> (
+                <span className="mono">assets/minecraft/items/{current.replace(/^items\//, "")}</span>) — it tells the game
+                which model an item uses. It has no geometry of its own.
+              </div>
+              {defModelRel && (
+                <div className="def-model-row">
+                  <span className="muted small">Points at model</span>
+                  <span className="mono">{defModelRel.replace(/\.json$/, "")}</span>
+                  <button className="btn btn-primary btn-sm" onClick={() => void handleSelect(defModelRel)}>
+                    <Icon name="cube" size={13} /> Open model
+                  </button>
+                </div>
+              )}
+              <div className="muted small">
+                Edit the definition on the JSON tab (change the model, or add <span className="mono">tints</span>); open the
+                model above for the visual editor. Saving writes a copy into your pack.
+              </div>
+            </div>
+          ) : null}
+          {current && !isItemDef && mode === "visual" && !parsed.ok ? (
             <div className="empty-inline grow-center">
               <Icon name="alert" size={20} />
               <span>

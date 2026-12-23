@@ -170,6 +170,8 @@ export type ModelInfo = {
   item: boolean;
   textures: PreviewTexture[];
   missing: string[];
+  /** Set when the previewed file is an item definition (items/<name>.json). */
+  definition: string;
 };
 
 // ---------- Command wrappers ----------

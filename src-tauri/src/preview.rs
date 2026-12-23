@@ -32,6 +32,9 @@ pub struct ModelInfo {
     pub item: bool,
     pub textures: Vec<PreviewTexture>,
     pub missing: Vec<String>,
+    /// `assets/minecraft/items/<name>.json` when the previewed file is a modern item definition
+    /// (which points at a model), otherwise empty.
+    pub definition: String,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -55,16 +58,30 @@ pub struct ModelSource {
 }
 
 /// Models the Live Preview / Model Editor can offer: the pack's own models plus every vanilla model
-/// from the embedded 26.4.1 manifest (modern packs usually ship no models at all).
+/// from the embedded 26.4.1 manifest (modern packs usually ship no models at all). Modern item
+/// definitions (`assets/minecraft/items/*.json`) are included as `items/<name>.json` entries.
 pub fn list_all_models(pack_dir: &str) -> ModelListing {
     let dir = fsutil::trimmed(pack_dir);
-    let models_dir = Path::new(&dir).join("assets/minecraft/models");
-    let pack = crate::model::list_models(&models_dir.to_string_lossy()).unwrap_or_default();
-    let prefix = "assets/minecraft/models/";
+    let root = Path::new(&dir);
+    let models_dir = root.join("assets/minecraft/models");
+    let mut pack = crate::model::list_models(&models_dir.to_string_lossy()).unwrap_or_default();
+    let items_dir = root.join("assets/minecraft/items");
+    if items_dir.is_dir() {
+        let mut its: Vec<String> = fsutil::walk_files(&items_dir)
+            .iter()
+            .map(|f| format!("items/{}", fsutil::rel_forward(&items_dir, f)))
+            .filter(|r| r.ends_with(".json"))
+            .collect();
+        its.sort();
+        pack.extend(its);
+    }
     let mut vanilla: Vec<String> = target_paths()
         .iter()
-        .filter(|p| p.starts_with(prefix) && p.ends_with(".json"))
-        .map(|p| p[prefix.len()..].to_string())
+        .filter(|p| {
+            p.ends_with(".json")
+                && (p.starts_with("assets/minecraft/models/") || p.starts_with("assets/minecraft/items/"))
+        })
+        .map(|p| p.strip_prefix("assets/minecraft/").unwrap_or(p).to_string())
         .collect();
     vanilla.sort();
     ModelListing {
@@ -80,6 +97,8 @@ pub fn read_model_source(pack_dir: &str, model_rel: &str) -> Result<ModelSource,
     let rel = model_rel.trim().replace('\\', "/");
     let rel = if rel.starts_with("assets/") {
         rel
+    } else if rel.starts_with("items/") || rel.starts_with("models/") {
+        format!("assets/minecraft/{rel}")
     } else {
         format!("assets/minecraft/models/{}", rel.trim_start_matches('/'))
     };
@@ -147,12 +166,33 @@ pub fn resolve_model(pack_dir: &str, model_rel: &str) -> Result<ModelInfo, Strin
         return Err(format!("Pack folder does not exist: {dir}"));
     }
     let rel = model_rel.trim().replace('\\', "/");
-    // accept either a pack-relative path or a bare name under assets/minecraft/models
+    // accept a pack-relative path, `items/<name>.json` (modern item definition), or a bare model name
     let rel = if rel.starts_with("assets/") {
         rel
+    } else if rel.starts_with("items/") || rel.starts_with("models/") {
+        format!("assets/minecraft/{rel}")
     } else {
         format!("assets/minecraft/models/{}", rel.trim_start_matches('/'))
     };
+    // A 1.21.4+ item definition (`assets/minecraft/items/<name>.json`) points at a model:
+    // {"model": {"type": "minecraft:model", "model": "minecraft:item/oak_door"}} (or "model": "...").
+    let definition = if rel.starts_with("assets/minecraft/items/") {
+        let def = read_model_json(root, &rel).ok_or_else(|| format!("Item definition not found: {rel}"))?;
+        let mref = def
+            .get("model")
+            .and_then(|m| {
+                m.as_str()
+                    .map(|s| s.to_string())
+                    .or_else(|| m.get("model").and_then(|x| x.as_str()).map(|s| s.to_string()))
+            })
+            .ok_or_else(|| format!("Item definition {rel} has no \"model\" reference"))?;
+        let (ns, path) = split_ref(&mref);
+        let model_rel = format!("assets/{ns}/models/{}.json", path.trim_end_matches(".json"));
+        (model_rel, rel)
+    } else {
+        (rel, String::new())
+    };
+    let (rel, definition) = definition;
     let Some(first) = read_model_json(root, &rel) else {
         return Err(format!("Model not found: {rel}"));
     };
@@ -236,5 +276,6 @@ pub fn resolve_model(pack_dir: &str, model_rel: &str) -> Result<ModelInfo, Strin
         item: first.get("elements").is_none() && !cube,
         textures: out_textures,
         missing,
+        definition,
     })
 }
