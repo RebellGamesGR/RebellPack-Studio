@@ -121,6 +121,15 @@ export default function About() {
           />
           <span>Check for updates automatically when the studio starts</span>
         </label>
+        {config?.skip_version ? (
+          <p className="about-note muted small">
+            v{config.skip_version} was skipped — the startup check stays quiet about it. Later versions are still offered,
+            and <strong>Check for updates</strong> always shows it.{" "}
+            <button className="link-btn" onClick={() => updateConfig({ skip_version: "" })}>
+              Clear
+            </button>
+          </p>
+        ) : null}
       </div>
     </div>
   );

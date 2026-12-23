@@ -1,6 +1,6 @@
 [package]
 name = "rebellpack-studio"
-version = "2.1.0"
+version = "2.1.1"
 description = "RebellPack Studio — Minecraft resource pack toolkit"
 authors = ["RebellCraft"]
 edition = "2021"

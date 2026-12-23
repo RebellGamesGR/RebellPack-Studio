@@ -9,6 +9,7 @@ export type Config = {
   dark_mode: boolean;
   welcome_seen: boolean;
   auto_check_updates: boolean;
+  skip_version: string;
 };
 
 export type Issue = {

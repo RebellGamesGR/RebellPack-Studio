@@ -19,6 +19,8 @@ pub struct Config {
     pub welcome_seen: bool,
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
+    #[serde(default)]
+    pub skip_version: String,
 }
 
 impl Default for Config {
@@ -28,6 +30,7 @@ impl Default for Config {
             dark_mode: true,
             welcome_seen: false,
             auto_check_updates: true,
+            skip_version: String::new(),
         }
     }
 }

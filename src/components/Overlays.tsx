@@ -41,7 +41,7 @@ export function ToastHost() {
 }
 
 export function UpdateHost() {
-  const { update, appVersion, installUpdate, dismissUpdate } = useStudio();
+  const { update, appVersion, installUpdate, skipUpdate, dismissUpdate } = useStudio();
   const busy = update.status === "downloading" || update.status === "installing";
   const visible =
     update.status === "available" ||
@@ -78,6 +78,9 @@ export function UpdateHost() {
           </>
         ) : (
           <>
+            <button className="btn btn-ghost update-skip" onClick={skipUpdate} title="Don't notify me about this version again">
+              Skip this version
+            </button>
             <button className="btn btn-ghost" onClick={dismissUpdate}>
               Later
             </button>

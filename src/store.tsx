@@ -44,7 +44,13 @@ export type UpdateInfo = {
   error?: string;
 };
 
-const DEFAULT_CONFIG: Config = { last_pack: "", dark_mode: true, welcome_seen: false, auto_check_updates: true };
+const DEFAULT_CONFIG: Config = {
+  last_pack: "",
+  dark_mode: true,
+  welcome_seen: false,
+  auto_check_updates: true,
+  skip_version: "",
+};
 
 type StudioContextValue = {
   page: PageId;
@@ -91,6 +97,7 @@ type StudioContextValue = {
   update: UpdateInfo;
   checkForUpdates: (silent?: boolean) => Promise<void>;
   installUpdate: () => Promise<void>;
+  skipUpdate: () => void;
   dismissUpdate: () => void;
 };
 
@@ -353,6 +360,12 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       try {
         const found = await check();
         if (found) {
+          // A version skipped from the startup prompt is ignored until the next version appears.
+          if (silent && configRef.current?.skip_version && configRef.current.skip_version === found.version) {
+            found.close().catch(() => undefined);
+            setUpdate({ status: "idle" });
+            return;
+          }
           updateRef.current = found;
           setUpdate({ status: "available", version: found.version, notes: found.body ?? "", date: found.date });
           addLog(`Update available: v${found.version}`, "info");
@@ -382,6 +395,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const installUpdate = useCallback(async () => {
     const found = updateRef.current;
     if (!found) return;
+    if (configRef.current?.skip_version) updateConfig({ skip_version: "" });
     setUpdate((prev) => ({ ...prev, status: "downloading", progress: 0 }));
     setStatus(`Downloading update v${found.version}…`);
     let total = 0;
@@ -412,7 +426,19 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       setStatus("Update failed");
       showToast(`Update failed: ${msg}`, "error");
     }
-  }, [addLog, setStatus, showToast]);
+  }, [addLog, setStatus, showToast, updateConfig]);
+
+  const skipUpdate = useCallback(() => {
+    const version = updateRef.current?.version ?? update.version;
+    if (version) {
+      updateConfig({ skip_version: version });
+      addLog(`Skipped update v${version} — you'll be notified about later versions`, "info");
+      showToast(`Skipped v${version} — later versions will still be offered`, "info");
+    }
+    updateRef.current?.close().catch(() => undefined);
+    updateRef.current = null;
+    setUpdate({ status: "idle" });
+  }, [addLog, showToast, update.version, updateConfig]);
 
   const dismissUpdate = useCallback(() => {
     updateRef.current?.close().catch(() => undefined);
@@ -467,6 +493,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       update,
       checkForUpdates,
       installUpdate,
+      skipUpdate,
       dismissUpdate,
     }),
     [
@@ -474,7 +501,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       summary, summaryLoading, refreshSummary, validation, validationLoading, runValidate,
       log, addLog, clearLog, status, busyCount, run, confirmReq, confirm, resolveConfirm,
       toast, showToast, welcomeOpen, openWelcome, closeWelcome,
-      appVersion, update, checkForUpdates, installUpdate, dismissUpdate,
+      appVersion, update, checkForUpdates, installUpdate, skipUpdate, dismissUpdate,
     ],
   );
 

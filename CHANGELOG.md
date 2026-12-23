@@ -2,6 +2,14 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [2.1.1] — 2026-12-23
+
+### Added
+
+- **Skip this version** in the update dialog. The skipped version stays quiet in the startup check and in the sidebar
+  button until a newer one appears; `Check for updates` on the About page still shows it, and installing clears the skip.
+  Stored as `skip_version` in the shared config file and shown (with a Clear button) on the About page.
+
 ## [2.1.0] — 2026-12-23
 
 ### Added
@@ -73,3 +81,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 
 [2.0.0]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.0.0
 [2.1.0]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.1.0
+[2.1.1]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.1.1

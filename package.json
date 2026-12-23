@@ -1,7 +1,7 @@
 {
   "name": "rebellpack-studio",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "RebellPack Studio \u2014 Minecraft resource pack toolkit (Tauri v2 + React + Rust)",
   "type": "module",
   "scripts": {
