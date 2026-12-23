@@ -27,9 +27,15 @@ UPDATES
   the studio checks for a new version on start and from About -> Updates.
   The portable build is updated by downloading the new portable ZIP.
 
-SETTINGS
-  %APPDATA%\RebellPackStudio\config.json  (last pack, dark/light theme)
-  The studio also reads the legacy %APPDATA%\RebellCraftStudio\config.json.
+SETTINGS — PORTABLE MODE
+  This build is truly portable: the file portable.txt next to the program tells the
+  studio to keep its data inside this folder:
+    data\config.json              last pack, theme, preferences
+    data\vanilla\client-26.4.1.jar   downloaded vanilla library (optional, from Vanilla Library)
+  Move or copy the whole folder (USB stick, another PC) and your settings travel with it.
+  The Edge WebView2 cache still lives in %LOCALAPPDATA% (harmless; rebuilt automatically).
+  Delete portable.txt to fall back to %APPDATA%\RebellPackStudio\config.json (what the
+  installed setup build uses).
 
   The binary is not code-signed, so Windows SmartScreen may warn on first
   launch: choose "More info" -> "Run anyway".

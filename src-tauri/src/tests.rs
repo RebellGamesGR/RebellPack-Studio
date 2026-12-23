@@ -632,6 +632,12 @@ fn v3_hygiene_animation_packmeta_preview_and_deploy() {
     write_solid_png(&cm_pack.join("assets/minecraft/textures/colormap/grass.png"), 32, 32, [100, 100, 100, 255]);
     let vr = validate::validate_pack(&p(&cm_pack)).unwrap();
     assert!(vr.issues.iter().any(|i| i.message.contains("colormaps must be 256×256")), "{:?}", vr.issues);
+    // portable mode: marker file next to the exe redirects config + vanilla library to <exe>/data
+    let pexe = tmp.join("portable_exe");
+    fs::create_dir_all(&pexe).unwrap();
+    assert_eq!(crate::config::portable_data_dir(&pexe), None);
+    fs::write(pexe.join("portable.txt"), "portable").unwrap();
+    assert_eq!(crate::config::portable_data_dir(&pexe), Some(pexe.join("data")));
     // write_text creates missing parent folders (new model in a pack without models/)
     let deep = tmp.join("deep/new/dir/m.json");
     model::write_text(&p(&deep), r#"{"parent":"block/cube_all"}"#, true).unwrap();

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v3.0.0--beta.13-orange" alt="Release"></a>
+  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v3.0.0--beta.14-orange" alt="Release"></a>
   <a href="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml"><img src="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-3ecf8e" alt="Platform">
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB" alt="Tauri 2">
@@ -41,19 +41,31 @@ the studio works on whatever pack the user selects.
 | --- | --- |
 | ![Workflow](docs/screenshots/workflow.png) | ![Dashboard light theme](docs/screenshots/dashboard-light.png) |
 
+| Model editor — visual canvas | Live preview |
+| --- | --- |
+| ![Model editor](docs/screenshots/model-editor.png) | ![Live preview](docs/screenshots/live-preview.png) |
+
+| Texture editor | Pack hygiene |
+| --- | --- |
+| ![Texture editor](docs/screenshots/texture-editor.png) | ![Pack hygiene](docs/screenshots/hygiene.png) |
+
+| Deploy & pack info | Vanilla library |
+| --- | --- |
+| ![Deploy](docs/screenshots/deploy.png) | ![Vanilla library](docs/screenshots/vanilla.png) |
+
 ---
 
 ## Download & install
 
 Grab the latest build from the [**Releases**](https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest) page.
 
-> **v3.0.0-beta.13 (pre-release)** — the editing update described below. Pre-releases are not offered by the in-app
+> **v3.0.0-beta.14 (pre-release)** — the editing update described below. Pre-releases are not offered by the in-app
 > updater; stable installs stay on the latest stable release (v2.3.0) until v3 is promoted.
 
 | Asset | What it is |
 | --- | --- |
-| `RebellPack-Studio-3.0.0-beta.13-x64-setup.exe` | Windows installer (per-user, no admin prompt needed) — **use this one for automatic updates** |
-| `RebellPack-Studio-3.0.0-beta.13-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe` (no automatic updates) |
+| `RebellPack-Studio-3.0.0-beta.14-x64-setup.exe` | Windows installer (per-user, no admin prompt needed) — **use this one for automatic updates** |
+| `RebellPack-Studio-3.0.0-beta.14-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe`; settings and the vanilla library stay in its `data\` folder (no automatic updates) |
 
 Requirements: Windows 10/11 x64. The Microsoft Edge WebView2 runtime is required; it is preinstalled on Windows 11 and
 current Windows 10. No other dependencies — the app has no runtime data files and only contacts the internet to check
@@ -183,15 +195,19 @@ panorama sides — those are rebuilt by the game or by the repair step).
 
 ### Where things are stored
 
-- `%APPDATA%\RebellPackStudio\config.json` — `last_pack`, `dark_mode`, `welcome_seen`, `auto_check_updates`, `skip_version`. The studio also reads the legacy
+- `%APPDATA%\RebellPackStudio\config.json` — `last_pack`, `dark_mode`, `welcome_seen`, `auto_check_updates`, `skip_version`, `custom_resourcepacks`. The studio also reads the legacy
   `%APPDATA%\RebellCraftStudio\config.json`, so the last pack selected in the Python studio carries over.
+- **Portable mode**: when a `portable.txt` marker sits next to the executable (the portable ZIP ships with one), the
+  studio keeps `config.json` and the vanilla library in a `data\` folder beside the exe instead — move the folder
+  anywhere, including a USB stick, and your settings travel with it.
 - Migrated packs: `<source>_26.3\` plus `<source>_26.3.zip` and `<source>_26.3_migration_report.txt` next to the source.
 - Resized packs: `<pack>_resized_<resolution>\` next to the pack.
 - Backups: `<pack>_backup_<YYYYMMDD_HHMMSS>.zip` next to the pack.
 - Restored backups: `<pack>_restored_<YYYYMMDD_HHMMSS>\` next to the pack.
 - GUI slices: `<sheet>_slices\rNN_cNN.png` next to the sheet.
 - Exports: `<pack>_export.zip` next to the pack.
-- Vanilla library: `%APPDATA%\RebellPackStudio\vanilla\client-26.4.1.jar` (downloaded on demand from Mojang).
+- Vanilla library: `%APPDATA%\RebellPackStudio\vanilla\client-26.4.1.jar` (downloaded on demand from Mojang) — or
+  `data\vanilla\client-26.4.1.jar` in portable mode.
 
 ## Development
 
@@ -258,7 +274,7 @@ gh release create vX.Y.Z --title "RebellPack Studio vX.Y.Z" --notes-file release
 ```
 
 `package_release.py` reads the version from `tauri.conf.json`, refuses a mismatched tag, builds the portable ZIP from
-`packaging/portable-README.txt` (exe + README.txt + LICENSE) and writes `latest.json` whose
+`packaging/portable-README.txt` (exe + README.txt + LICENSE + `portable.txt` marker for portable mode) and writes `latest.json` whose
 `platforms.windows-x86_64.signature` is the installer's `.sig` and whose `url` points at that release's installer
 asset. The running app polls `https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest/download/latest.json`.
 The signing private key and password live only in the repository secrets (`gh secret set`) and on the release

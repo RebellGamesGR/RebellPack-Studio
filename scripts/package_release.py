@@ -93,6 +93,14 @@ def main() -> int:
         zf.write(build_exe, f"{top}/{PRODUCT}.exe")
         zf.writestr(f"{top}/README.txt", readme_template.replace("\n", "\r\n").encode("utf-8"))
         zf.write(ROOT / "LICENSE", f"{top}/LICENSE")
+        # Portable mode marker: settings + vanilla library live in <exe folder>/data
+        zf.writestr(
+            f"{top}/portable.txt",
+            "Portable mode marker for RebellPack Studio.\r\n"
+            "Settings (config.json) and the downloaded vanilla library are kept in the \"data\" folder "
+            "next to this file, so the whole folder can be moved or copied.\r\n"
+            "Delete this file to store settings in %APPDATA%\\RebellPackStudio instead.\r\n",
+        )
 
     # 3. Updater manifest
     notes_path = ROOT / "docs" / f"release-notes-{tag}.md"

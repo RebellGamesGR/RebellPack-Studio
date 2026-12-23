@@ -22,6 +22,21 @@ All notable changes to RebellPack Studio are documented here. The format follows
   warning explaining that grass/foliage tint will break.
 - Python `tools/rename_maps.json` synced.
 
+## [3.0.0-beta.14] — 2026-12-23 — BETA
+
+### Truly portable build
+
+- A `portable.txt` marker file next to the executable switches the studio to portable mode: `config.json` and the
+  downloaded vanilla library (`vanilla/client-26.4.1.jar`) are kept in a `data\` folder beside the program instead of
+  `%APPDATA%\RebellPackStudio`. The folder can be moved or copied (USB stick, another PC) with settings intact; the host
+  machine's `%APPDATA%` config (and the legacy RebellCraftStudio config) are ignored in this mode.
+- The portable ZIP now ships `portable.txt` next to the exe, so the portable download is portable out of the box; the
+  installer build has no marker and keeps `%APPDATA%`. Delete the marker to opt out.
+- `scripts/package_release.py` includes the marker and `packaging/portable-README.txt` documents `data\config.json`,
+  `data\vanilla\…` and the WebView2 cache note. Unit test for the marker detection; README notes updated.
+- Fresh v3 screenshots added to `docs/screenshots/` (model editor with the interactive canvas, live preview, texture
+  editor, pack hygiene, deploy, vanilla library) and linked in the README.
+
 ## [3.0.0-beta.13] — 2026-12-23 — BETA
 
 ### Migration health check · modern item definitions · drag-to-resize
@@ -390,3 +405,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [3.0.0-beta.11]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.11
 [3.0.0-beta.12]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.12
 [3.0.0-beta.13]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.13
+[3.0.0-beta.14]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.14

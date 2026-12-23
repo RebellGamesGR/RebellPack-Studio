@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn default_true() -> bool {
     true
@@ -65,7 +65,25 @@ fn config_root() -> PathBuf {
     PathBuf::from(".config")
 }
 
+/// Portable mode: a `portable.txt` marker file next to the executable makes the studio keep its
+/// config and the downloaded vanilla library in `<exe folder>/data`, so the whole folder can be
+/// moved (USB stick, another PC). Installed copies have no marker and use %APPDATA% as before.
+pub fn portable_data_dir(exe_dir: &Path) -> Option<PathBuf> {
+    if exe_dir.join("portable.txt").is_file() {
+        return Some(exe_dir.join("data"));
+    }
+    None
+}
+
+fn portable_config_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    portable_data_dir(exe.parent()?)
+}
+
 pub fn config_dir() -> PathBuf {
+    if let Some(portable) = portable_config_dir() {
+        return portable;
+    }
     config_root().join("RebellPackStudio")
 }
 
@@ -78,9 +96,15 @@ fn legacy_config_path() -> PathBuf {
     config_root().join("RebellCraftStudio").join("config.json")
 }
 
-/// Load the first config file that parses; otherwise defaults.
+/// Load the first config file that parses; otherwise defaults. In portable mode only the
+/// folder's own config counts (never the host machine's %APPDATA% settings).
 pub fn load_config() -> Config {
-    for path in [config_path(), legacy_config_path()] {
+    let legacy = if portable_config_dir().is_some() {
+        PathBuf::new()
+    } else {
+        legacy_config_path()
+    };
+    for path in [config_path(), legacy] {
         if let Ok(raw) = fs::read_to_string(&path) {
             if let Ok(cfg) = serde_json::from_str::<Config>(&raw) {
                 return cfg;
