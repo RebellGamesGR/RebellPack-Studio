@@ -181,6 +181,39 @@ npm run build            # typecheck + production frontend bundle
 npm run tauri build      # release exe + NSIS installer under src-tauri/target/release/bundle
 ```
 
+### Cutting a release with automatic updates
+
+The updater signing key is **not** in the repository. Put the minisign private key and its password in the environment
+before building:
+
+```bash
+export TAURI_SIGNING_PRIVATE_KEY="$HOME/.tauri/rebellpack-studio.key"
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="<key password>"
+npm run tauri build
+```
+
+`tauri build` then writes `src-tauri/target/release/bundle/nsis/<product>_<version>_x64-setup.exe` and a matching
+`.sig`. For version X.Y.Z, attach three files to the GitHub release: the installer, the portable ZIP, and a
+`latest.json` manifest:
+
+```json
+{
+  "version": "X.Y.Z",
+  "notes": "release notes shown in the update dialog",
+  "pub_date": "2026-12-23T00:00:00Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "<contents of the .sig file>",
+      "url": "https://github.com/<owner>/<repo>/releases/download/vX.Y.Z/RebellPack-Studio-X.Y.Z-x64-setup.exe"
+    }
+  }
+}
+```
+
+The running app polls `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`. Bump the version in
+`package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` together, and keep the private key and password
+out of git (a CI workflow would pass them as repository secrets).
+
 The Rust test suite (7 tests) covers:
 
 - migrate → validate → export → repair → backup/restore round trip on a synthetic pack,
