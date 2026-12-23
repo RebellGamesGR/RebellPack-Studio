@@ -72,6 +72,18 @@ pub fn extract_zip(zip_path: &Path, dest: &Path) -> Result<u64, String> {
     Ok(count)
 }
 
+/// Read one entry of a zip into memory.
+pub fn read_entry(zip_path: &Path, name: &str) -> Result<Vec<u8>, String> {
+    let file = File::open(zip_path).map_err(|e| format!("cannot open zip: {e}"))?;
+    let mut archive = ZipArchive::new(file).map_err(|e| format!("cannot read zip: {e}"))?;
+    let mut entry = archive
+        .by_name(name)
+        .map_err(|e| format!("{name} not found in zip: {e}"))?;
+    let mut buf = Vec::with_capacity(entry.size() as usize);
+    std::io::Read::read_to_end(&mut entry, &mut buf).map_err(|e| format!("cannot read {name}: {e}"))?;
+    Ok(buf)
+}
+
 /// Entry names inside a zip (used by tests and verification).
 pub fn zip_names(zip_path: &Path) -> Result<Vec<String>, String> {
     let file = File::open(zip_path).map_err(|e| e.to_string())?;

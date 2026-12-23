@@ -101,6 +101,71 @@ export type JsonCheck = { ok: boolean; error: string | null; line: number | null
 export type RemapTextResult = { content: string; changes: number };
 export type RemapAllResult = { backup: string; changed: number; failed: number };
 
+// ---------- v3 types ----------
+
+export type RefIssue = { file: string; kind: string; reference: string; expected: string; variable: string };
+export type RefReport = { files: number; references: number; missing: RefIssue[] };
+
+export type UnusedEntry = { rel: string; size: number };
+export type UnusedReport = { textureCount: number; unused: UnusedEntry[] };
+
+export type DupGroup = { size: number; files: string[] };
+export type DupReport = { textureCount: number; groups: DupGroup[]; wastedBytes: number };
+
+export type ReplaceHit = { file: string; line: number; before: string; after: string };
+export type ReplaceReport = {
+  filesChanged: number;
+  occurrences: number;
+  hits: ReplaceHit[];
+  truncated: boolean;
+  applied: boolean;
+  backup: string | null;
+};
+
+export type RenameHit = { file: string; line: number; before: string; after: string };
+export type RenameReport = {
+  oldRel: string;
+  newRel: string;
+  hits: RenameHit[];
+  filesChanged: number;
+  referencesUpdated: number;
+  moved: string[];
+  applied: boolean;
+  backup: string | null;
+};
+
+export type AnimInfo = {
+  exists: boolean;
+  path: string;
+  raw: string;
+  frametime: number;
+  interpolate: boolean;
+  hasFrames: boolean;
+};
+
+export type VanillaStatus = { available: boolean; version: string; jarPath: string; size: number };
+
+export type LauncherTarget = { id: string; label: string; resourcepacks: string; exists: boolean; kind: string };
+
+export type PackMetaInfo = {
+  raw: string;
+  description: string;
+  minFormat: number | null;
+  maxFormat: number | null;
+  packFormat: number | null;
+  hasIcon: boolean;
+};
+
+export type PreviewTexture = { var: string; reference: string; pngRel: string; inPack: boolean; vanilla: boolean };
+export type ModelInfo = {
+  model: string;
+  parent: string;
+  cube: boolean;
+  item: boolean;
+  textures: PreviewTexture[];
+  missing: string[];
+};
+
 // ---------- Command wrappers ----------
 
 export const api = {
@@ -148,6 +213,47 @@ export const api = {
   openPath: (path: string, reveal = false) => invoke<void>("open_path", { path, reveal }),
   openFile: (path: string) => invoke<void>("open_file", { path }),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
+
+  // ---------- v3: hygiene & refactoring ----------
+  checkReferences: (packDir: string) => invoke<RefReport>("check_references", { packDir }),
+  findUnusedTextures: (packDir: string) => invoke<UnusedReport>("find_unused_textures", { packDir }),
+  findDuplicateTextures: (packDir: string) => invoke<DupReport>("find_duplicate_textures", { packDir }),
+  replaceText: (
+    packDir: string,
+    find: string,
+    replace: string,
+    extFilter: string,
+    caseSensitive: boolean,
+    dryRun: boolean,
+  ) => invoke<ReplaceReport>("replace_text", { packDir, find, replace, extFilter, caseSensitive, dryRun }),
+  renameTexture: (packDir: string, oldRel: string, newRel: string, dryRun: boolean) =>
+    invoke<RenameReport>("rename_texture", { packDir, oldRel, newRel, dryRun }),
+  renameFile: (packDir: string, oldRel: string, newRel: string, dryRun: boolean) =>
+    invoke<RenameReport>("rename_file", { packDir, oldRel, newRel, dryRun }),
+
+  // ---------- v3: animation sidecars ----------
+  readAnimation: (pngPath: string) => invoke<AnimInfo>("read_animation", { pngPath }),
+  writeAnimation: (pngPath: string, content: string) => invoke<AnimInfo>("write_animation", { pngPath, content }),
+
+  // ---------- v3: vanilla library ----------
+  vanillaStatus: () => invoke<VanillaStatus>("vanilla_status"),
+  downloadVanilla: () => invoke<VanillaStatus>("download_vanilla"),
+  vanillaAssets: (filter: string) => invoke<string[]>("vanilla_assets", { filter }),
+  vanillaAssetB64: (entry: string) => invoke<string>("vanilla_asset_b64", { entry }),
+  vanillaOverride: (packDir: string, entry: string) => invoke<string[]>("vanilla_override", { packDir, entry }),
+
+  // ---------- v3: deploy & launchers ----------
+  detectLaunchers: () => invoke<LauncherTarget[]>("detect_launchers"),
+  deployPack: (resourcepacksDir: string, zipPath: string) =>
+    invoke<string>("deploy_pack", { resourcepacksDir, zipPath }),
+  unpackZip: (zipPath: string) => invoke<string>("unpack_zip", { zipPath }),
+
+  // ---------- v3: pack metadata / icon / preview ----------
+  readPackMeta: (packDir: string) => invoke<PackMetaInfo>("read_pack_meta", { packDir }),
+  writePackMeta: (packDir: string, description: string, minFormat: number, maxFormat: number | null) =>
+    invoke<string>("write_pack_meta", { packDir, description, minFormat, maxFormat }),
+  setPackIcon: (packDir: string, sourcePng: string) => invoke<string>("set_pack_icon", { packDir, sourcePng }),
+  previewModel: (packDir: string, modelRel: string) => invoke<ModelInfo>("preview_model", { packDir, modelRel }),
 };
 
 // ---------- App / dialogs ----------

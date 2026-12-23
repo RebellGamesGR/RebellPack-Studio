@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v2.3.0-5b8cff" alt="Release"></a>
+  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v3.0.0--beta.1-orange" alt="Release"></a>
   <a href="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml"><img src="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-3ecf8e" alt="Platform">
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB" alt="Tauri 2">
@@ -47,10 +47,13 @@ the studio works on whatever pack the user selects.
 
 Grab the latest build from the [**Releases**](https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest) page.
 
+> **v3.0.0-beta.1 (pre-release)** — the editing update described below. Pre-releases are not offered by the in-app
+> updater; stable installs stay on the latest stable release (v2.3.0) until v3 is promoted.
+
 | Asset | What it is |
 | --- | --- |
-| `RebellPack-Studio-2.3.0-x64-setup.exe` | Windows installer (per-user, no admin prompt needed) — **use this one for automatic updates** |
-| `RebellPack-Studio-2.3.0-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe` (no automatic updates) |
+| `RebellPack-Studio-3.0.0-beta.1-x64-setup.exe` | Windows installer (per-user, no admin prompt needed) — **use this one for automatic updates** |
+| `RebellPack-Studio-3.0.0-beta.1-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe` (no automatic updates) |
 
 Requirements: Windows 10/11 x64. The Microsoft Edge WebView2 runtime is required; it is preinstalled on Windows 11 and
 current Windows 10. No other dependencies — the app has no runtime data files and only contacts the internet to check
@@ -98,6 +101,19 @@ settings are untouched, and the automatic check can be switched off in About.
 - **Export** a clean, installable ZIP, skipping `.DS_Store` and `__MACOSX` artifacts.
 - **Blockbench** is detected automatically (PATH, Program Files, or `%LOCALAPPDATA%\Programs`) and can be launched
   from inside the studio; the download page opens if it is not installed.
+- **Paint textures** in a pixel editor: pencil, eraser, flood fill, eyedropper, palette swap, flip / rotate, undo and
+  save, plus an animation sidebar that edits `.png.mcmeta` (frametime, interpolate, frames) and plays the frame strip.
+- **Live preview** models: resolve `parent` chains and render block cubes (top/side textures) or flat item sprites from
+  your pack's textures, with pack / vanilla / missing badges per texture variable.
+- **GUI overlay**: compare any GUI sheet with the official vanilla texture at the same path (opacity slider).
+- **Pack hygiene**: broken-reference checker (texture, model and `#variable` references resolved against the pack and
+  the vanilla 26.4 manifest), unused textures, duplicate textures, find & replace across text files with diff
+  preview, and rename-a-texture with automatic JSON reference updates. Every write takes a backup ZIP first.
+- **Vanilla Library**: downloads the official 26.4.1 client jar from Mojang, lets you browse all 11,785
+  `assets/minecraft` paths, preview them and override any of them in your pack (with `.mcmeta` sidecars).
+- **Deploy**: detects vanilla, Prism, Modrinth, MultiMC, GDLauncher and CurseForge instances and installs the exported
+  ZIP into the chosen `resourcepacks` folder. Edit `pack.mcmeta` and set the `pack.png` icon (128×128) in the same place.
+- **Drag & drop** a pack folder or a ZIP onto the window; **undo** (Ctrl+Z) in the Model JSON editor.
 - **Dark and light themes**, activity log, and confirmation dialogs on every destructive action.
 
 Everything lives in one window: the sidebar switches between Dashboard, Workflow, All Tools and a dedicated workspace
@@ -150,7 +166,12 @@ panorama sides — those are rebuilt by the game or by the repair step).
 | **Workflow** | Guided one-window actions: migrate, validate, auto-fix, export, with console output and migration stats |
 | **All Tools** | Launch pad with every workspace grouped by stage |
 | **Validator** | Full pack health checks with filterable issues (All / Errors / Warnings / Passed) |
+| **Vanilla Library** | Downloaded 26.4.1 client jar: browse all vanilla assets, preview, override into the pack |
+| **Deploy & Pack Info** | Launcher detection + "Export & install" into resourcepacks, `pack.mcmeta` editor, `pack.png` icon setter |
 | **Texture Browser** | Searchable PNG grid, preview, dimensions, reveal/open, single and batch resize |
+| **Texture Editor** | Pixel editor (pencil, eraser, fill, picker, palette swap, flip/rotate, undo) + `.png.mcmeta` animation editor with strip preview |
+| **Live Preview** | Model JSON cube / flat-sprite preview with resolved textures, and GUI sheet overlay against vanilla |
+| **Pack Hygiene** | Reference checker, unused textures, duplicates, find & replace with diff preview, rename texture with reference update |
 | **Model Editor** | Model JSON list + editor, JSON validation, texture path remap (single or all models) |
 | **Inspector** | Searchable file table with metadata; double-click opens the file |
 | **GUI Tools** | GUI Checker and GUI Sheet Slicer in tabs |
@@ -169,6 +190,7 @@ panorama sides — those are rebuilt by the game or by the repair step).
 - Restored backups: `<pack>_restored_<YYYYMMDD_HHMMSS>\` next to the pack.
 - GUI slices: `<sheet>_slices\rNN_cNN.png` next to the sheet.
 - Exports: `<pack>_export.zip` next to the pack.
+- Vanilla library: `%APPDATA%\RebellPackStudio\vanilla\client-26.4.1.jar` (downloaded on demand from Mojang).
 
 ## Development
 
@@ -241,7 +263,7 @@ asset. The running app polls `https://github.com/RebellGamesGR/RebellPack-Studio
 The signing private key and password live only in the repository secrets (`gh secret set`) and on the release
 manager's machine — never in git; losing the key means shipped installs can no longer be updated.
 
-The Rust test suite (7 tests) covers:
+The Rust test suite (9 tests) covers:
 
 - migrate → validate → export → repair → backup/restore round trip on a synthetic pack,
 - validator findings: corrupt PNG, invalid JSON, stray root files, incomplete and mismatched panorama,
@@ -249,6 +271,9 @@ The Rust test suite (7 tests) covers:
 - GUI checker classification (OK / MISMATCH / BROKEN / CUSTOM) against real reference entries,
 - inspector, template creator, pack diff, texture listing/loading and resize protection,
 - model JSON validate / remap / batch remap with backup and broken-file accounting,
+- v3 hygiene: reference checker (texture / model / variable), unused and duplicate textures, find & replace dry-run
+  and apply with backup, texture rename updating model JSON, animation sidecars, pack.mcmeta + icon setter, model
+  preview resolution, deploy into resourcepacks and ZIP unpack,
 - `real_pack_migration_matches_python_baseline` — migrates the real 1.12 pack and checks the exact part counts against a
   fresh run of the original Python migration, determinism, spot-check destinations and a zero-error validation pass.
 
@@ -259,8 +284,9 @@ src/                      React frontend
   api.ts                  typed invoke wrappers + native dialog helpers
   store.tsx               studio context: config, pack, summary, validation, log, confirm, toast
   components/             Icon, Modal, LogPanel, Stepper, Overlays (confirm, toast, welcome)
-  pages/                  Dashboard, Workflow, Tools, Validate, Textures, Models, Inspector,
-                          GuiTools (checker + slicer), Repair, Backups, Template, Guide, About
+  pages/                  Dashboard, Workflow, Tools, Validate, Textures, TextureEditor, Models, Preview,
+                          Hygiene, Inspector, GuiTools (checker + slicer), Repair, Backups, Vanilla, Deploy,
+                          Template, Guide, About
   styles.css              theme tokens (dark/light) + all styling
 src-tauri/
   src/lib.rs              module list and Tauri command registration
@@ -285,6 +311,12 @@ src-tauri/
   src/tests.rs            Rust test suite
   data/                   rename_maps.json, vanilla_26_4_paths.json, gui_reference_sizes.json — vanilla only, no pack files
 docs/screenshots/         screenshots used in this README
+  src/hygiene.rs         reference checker, unused/duplicates, find & replace, rename with refs
+  src/anim.rs            .png.mcmeta animation sidecar read/write
+  src/vanilla.rs         official client jar download + asset listing + override into pack
+  src/launchers.rs       launcher detection, deploy into resourcepacks, ZIP unpack
+  src/packmeta.rs        pack.mcmeta editor + 128x128 pack.png icon setter
+  src/preview.rs         model parent-chain / texture resolution for the previewer
 docs/release-notes-v*.md  release bodies (also read by scripts/package_release.py)
 scripts/package_release.py  stages installer/portable ZIP/latest.json/release body from a build
 scripts/sign_windows.ps1  optional Authenticode signing (no-op without the certificate secrets)
@@ -313,6 +345,11 @@ pack-specific path ever sneaks back in.
 
 ## Limitations and roadmap
 
+- This release is a **beta**: the new workspaces (Texture Editor, Live Preview, Pack Hygiene, Vanilla Library,
+  Deploy) are feature-complete and covered by the Rust tests, but have had a shorter round of real-world polish.
+- The Vanilla Library download and the update check are the only features that use the network (both optional).
+  Model previews resolve parent chains from the vanilla jar only once it has been downloaded; without it, parents
+  fall back to heuristic cube detection.
 - Windows x64 is the tested platform. CI compiles, tests and release-builds (without bundling) on Linux x64 and macOS
   arm64 as well, but no Linux/macOS installers are published and the GUI is not runtime-tested there yet.
 - Release binaries are unsigned unless the optional Authenticode secrets are configured; updater packages are always

@@ -2,6 +2,66 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [3.0.0-beta.1] — 2026-12-23 — BETA
+
+### Pack hygiene & refactoring (new "Pack Hygiene" workspace)
+
+- **Reference checker**: scans every JSON model / blockstate / items file and resolves each texture, model,
+  `parent` and `#variable` reference against the pack itself and the vanilla 26.4 manifest; lists everything
+  that would render as a missing texture in game.
+- **Unused textures**: pack textures that neither override a vanilla file nor are referenced by any JSON or
+  `.properties` file (optifine CTM folders excluded).
+- **Duplicate textures**: byte-identical PNG groups by size + content hash, with wasted space.
+- **Find & replace across text files** (JSON / .mcmeta / .properties / .txt, optional case sensitivity) with a
+  line-level diff preview; applying takes a full backup ZIP first.
+- **Refactor rename**: rename a texture and rewrite every JSON reference to it automatically (plus its `.mcmeta`
+  sidecar), with preview and automatic backup.
+
+### Texture editor & animation sidecars (new "Texture Editor" workspace)
+
+- Pixel editor: pencil, eraser, flood fill, eyedropper, brush sizes, zoom, hex colour picker, palette of the
+  texture's own colours with one-click palette swap ("replace all pixels of colour A with colour B"), flip
+  horizontal/vertical, rotate 90°, 30-step undo, save as RGBA PNG.
+- **Animation sidebar**: reads and writes `.png.mcmeta` (frametime, interpolate, frames list or numbered frames),
+  detects the vertical frame strip, plays the animation with per-frame timing, frame stepping, template insert,
+  and remove.
+
+### Live Preview (new workspace)
+
+- **Model preview**: resolves a model's `parent` chain (pack first, then the downloaded vanilla jar when present),
+  flattens texture variables, and renders a block cube isometric-style from the top/side textures (or a flat
+  sprite for item models), with per-variable badges (pack / vanilla / missing).
+- **GUI overlay**: shows a pack GUI sheet (or any GUI texture) with the official vanilla texture at the same path
+  underneath, an opacity slider and an opacity/blend view.
+
+### Vanilla Library (new workspace)
+
+- Downloads the official 26.4.1 client jar from Mojang's public endpoints into the app data folder (one click,
+  about 43 MB), lists all 11,785 `assets/minecraft/**` paths by filter, previews PNGs and
+  **overrides any vanilla file into the user's pack in one click** (with its `.mcmeta` sidecar when it has one).
+- Added the `ureq` crate for the download.
+
+### Deploy & Pack Info (new workspace)
+
+- Detects vanilla (.minecraft), Prism, Modrinth, MultiMC, GDLauncher and CurseForge instances and installs the
+  exported ZIP straight into the chosen `resourcepacks` folder ("Export & install").
+- **pack.mcmeta editor** (description, min_format, max_format) and **pack.png icon setter** (any PNG, resized to
+  128×128 nearest-neighbour).
+- **Drag & drop**: dropping a pack folder onto the window selects it; dropping a ZIP unpacks it next to the ZIP
+  and selects the folder (`unpack_zip`).
+
+### Modelling & editor polish
+
+- "Undo" for the Model JSON editor (Ctrl+Z / Undo button, 100 steps).
+- All new Rust logic covered by the test suite (now 9 tests) including hygiene, rename/refactor with backup,
+  animation sidecars, pack.meta, icon, preview resolution, deploy and unpack.
+
+### Notes
+
+- Released as a **beta** (GitHub pre-release): the stable updater endpoint ignores pre-releases, so installed
+  2.x copies are not auto-updated to this build; v2.3.0 stays the latest stable.
+- Features that need the internet: Vanilla Library download (Mojang piston-meta) and the existing update check.
+
 ## [2.3.0] — 2026-12-23
 
 ### No resource pack data ships with the studio any more
@@ -152,3 +212,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [2.1.2]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.1.2
 [2.2.0]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.2.0
 [2.3.0]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.3.0
+[3.0.0-beta.1]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.1

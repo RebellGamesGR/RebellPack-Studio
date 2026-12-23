@@ -1,0 +1,168 @@
+//! Model preview support (v3): resolves a model's parent chain (pack first, then vanilla client
+//! jar when available), flattens its texture variables to concrete PNG paths and tells the UI
+//! whether the model is a block cube or a flat item sprite.
+
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+use crate::data::target_paths;
+use crate::fsutil;
+use crate::vanilla;
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewTexture {
+    pub var: String,
+    pub reference: String,
+    /// Pack-relative PNG path (`assets/<ns>/textures/<ref>.png`).
+    pub png_rel: String,
+    pub in_pack: bool,
+    pub vanilla: bool,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelInfo {
+    pub model: String,
+    pub parent: String,
+    pub cube: bool,
+    pub item: bool,
+    pub textures: Vec<PreviewTexture>,
+    pub missing: Vec<String>,
+}
+
+fn split_ref(written: &str) -> (String, String) {
+    match written.split_once(':') {
+        Some((ns, rest)) if !ns.is_empty() => (ns.to_string(), rest.to_string()),
+        _ => ("minecraft".to_string(), written.to_string()),
+    }
+}
+
+fn read_model_json(pack_root: &Path, rel: &str) -> Option<Value> {
+    if let Ok(raw) = fs::read_to_string(pack_root.join(rel)) {
+        if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+            return Some(v);
+        }
+    }
+    let jar = vanilla::jar_path();
+    if jar.is_file() && target_paths().contains(&rel.to_string()) {
+        if let Ok(bytes) = crate::ziputil::read_entry(&jar, rel) {
+            if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
+                return Some(v);
+            }
+        }
+    }
+    None
+}
+
+fn merge_textures(model: &Value, into: &mut BTreeMap<String, String>) {
+    if let Some(Value::Object(tex)) = model.get("textures") {
+        for (k, v) in tex {
+            if let Some(s) = v.as_str() {
+                into.entry(k.clone()).or_insert_with(|| s.trim().to_string());
+            }
+        }
+    }
+}
+
+pub fn resolve_model(pack_dir: &str, model_rel: &str) -> Result<ModelInfo, String> {
+    let dir = fsutil::trimmed(pack_dir);
+    let root = Path::new(&dir);
+    if !root.is_dir() {
+        return Err(format!("Pack folder does not exist: {dir}"));
+    }
+    let rel = model_rel.trim().replace('\\', "/");
+    // accept either a pack-relative path or a bare name under assets/minecraft/models
+    let rel = if rel.starts_with("assets/") {
+        rel
+    } else {
+        format!("assets/minecraft/models/{}", rel.trim_start_matches('/'))
+    };
+    let Some(first) = read_model_json(root, &rel) else {
+        return Err(format!("Model not found: {rel}"));
+    };
+
+    let mut textures: BTreeMap<String, String> = BTreeMap::new();
+    merge_textures(&first, &mut textures);
+    let parent_str = first
+        .get("parent")
+        .and_then(|p| p.as_str())
+        .unwrap_or("")
+        .to_string();
+    let mut cube = first.get("elements").and_then(|e| e.as_array()).map(|a| !a.is_empty()).unwrap_or(false);
+    let mut missing: Vec<String> = Vec::new();
+    let mut current_parent = parent_str.clone();
+    let mut depth = 0;
+    while !current_parent.is_empty() && depth < 16 {
+        depth += 1;
+        if current_parent.starts_with("builtin/") {
+            break;
+        }
+        let (ns, path) = split_ref(&current_parent);
+        let path = path.trim_end_matches(".json").to_string();
+        let parent_rel = format!("assets/{ns}/models/{path}.json");
+        if path.contains("block/") || path.starts_with("block/") {
+            cube = true;
+        }
+        match read_model_json(root, &parent_rel) {
+            Some(pv) => {
+                merge_textures(&pv, &mut textures);
+                if pv.get("elements").and_then(|e| e.as_array()).map(|a| !a.is_empty()).unwrap_or(false) {
+                    cube = true;
+                }
+                current_parent = pv.get("parent").and_then(|p| p.as_str()).unwrap_or("").to_string();
+            }
+            None => {
+                missing.push(format!("parent {current_parent} not found (pack or vanilla jar)"));
+                break;
+            }
+        }
+    }
+    let mut out_textures: Vec<PreviewTexture> = Vec::new();
+    let manifest = target_paths();
+    for (var, value) in &textures {
+        let mut reference = value.clone();
+        let mut guard = 0;
+        while reference.starts_with('#') && guard < 10 {
+            let target = &reference[1..];
+            match textures.get(target) {
+                Some(next) => reference = next.clone(),
+                None => {
+                    missing.push(format!("texture variable #{target} (for {var}) is not defined"));
+                    break;
+                }
+            }
+            guard += 1;
+        }
+        if reference.starts_with('#') {
+            continue;
+        }
+        let (ns, path) = split_ref(&reference);
+        let path = path.trim_end_matches(".png").to_string();
+        let png_rel = format!("assets/{ns}/textures/{path}.png");
+        let in_pack = root.join(&png_rel).is_file();
+        let vin = manifest.contains(&png_rel);
+        if !in_pack && !vin {
+            missing.push(format!("texture {reference} ({png_rel}) not found in pack or vanilla"));
+        }
+        out_textures.push(PreviewTexture {
+            var: var.clone(),
+            reference,
+            png_rel,
+            in_pack,
+            vanilla: vin,
+        });
+    }
+
+    Ok(ModelInfo {
+        model: rel,
+        parent: parent_str,
+        cube,
+        item: first.get("elements").is_none() && !cube,
+        textures: out_textures,
+        missing,
+    })
+}

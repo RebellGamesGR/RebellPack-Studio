@@ -71,6 +71,8 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
+          PRERELEASE=""
+          if [[ "$TAG" == *-* ]]; then PRERELEASE="--prerelease"; fi
           ASSETS=(
             "release-assets/RebellPack-Studio-${TAG#v}-x64-setup.exe"
             "release-assets/RebellPack-Studio-${TAG#v}-windows-x64-portable.zip"
@@ -79,9 +81,9 @@ jobs:
           )
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "${ASSETS[@]}" --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$TAG" --notes-file release-assets/release-body.md --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" $PRERELEASE --notes-file release-assets/release-body.md --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$TAG" --title "RebellPack Studio $TAG" \
+            gh release create "$TAG" --title "RebellPack Studio $TAG" $PRERELEASE \
               --notes-file release-assets/release-body.md --repo "$GITHUB_REPOSITORY" "${ASSETS[@]}"
           fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,assets --jq '"published " + .url, (.assets[] | "  " + .name + " (" + (.size|tostring) + ")")'

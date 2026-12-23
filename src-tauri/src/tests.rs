@@ -5,7 +5,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::pngutil;
-use crate::{backup, data, diff, export, fsutil, gui, inspect, migrate, model, repair, template, texture, validate, ziputil};
+use crate::{
+    anim, backup, data, diff, export, fsutil, gui, hygiene, inspect, launchers, migrate, model, packmeta, preview,
+    repair, template, texture, validate, ziputil,
+};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("rebellpack_test_{}_{}", name, std::process::id()));
@@ -419,6 +422,132 @@ fn real_pack_migration_matches_python_baseline() {
         .map(|i| i.message.as_str())
         .collect();
     assert_eq!(v.errors, 0, "errors: {errs:#?}");
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+
+#[test]
+fn v3_hygiene_animation_packmeta_preview_and_deploy() {
+    let tmp = scratch("v3");
+    let pack = tmp.join("pack");
+    let t = pack.join("assets/minecraft/textures");
+    let m = pack.join("assets/minecraft/models");
+    let b = pack.join("assets/minecraft/blockstates");
+    fs::create_dir_all(t.join("block")).unwrap();
+    fs::create_dir_all(m.join("block")).unwrap();
+    fs::create_dir_all(b.join("block")).unwrap();
+
+    fs::write(pack.join("pack.mcmeta"), r#"{"pack":{"pack_format":3,"description":"old"}}"#).unwrap();
+    write_solid_png(&pack.join("pack.png"), 16, 16, [10, 20, 30, 255]);
+    write_solid_png(&t.join("block/used.png"), 16, 16, [200, 50, 50, 255]);
+    write_solid_png(&t.join("block/a.png"), 16, 16, [50, 200, 50, 255]);
+    write_solid_png(&t.join("block/a_copy.png"), 16, 16, [50, 200, 50, 255]);
+    write_solid_png(&t.join("block/lonely.png"), 16, 16, [0, 0, 255, 255]);
+
+    fs::write(
+        m.join("block/m.json"),
+        r#"{"parent":"block/cube_all","textures":{"all":"block/used","a":"minecraft:block/a"}}"#,
+    )
+    .unwrap();
+    fs::write(
+        m.join("block/bad.json"),
+        r##"{"parent":"block/cube_all","textures":{"all":"block/nope","x":"#missingvar"}}"##,
+    )
+    .unwrap();
+    fs::write(b.join("block/m.json"), r#"{"variants":{"":{"model":"minecraft:block/m"}}}"#).unwrap();
+
+    // --- reference check ---
+    let rr = hygiene::check_references(&p(&pack)).unwrap();
+    assert!(rr.files >= 3 && rr.references >= 4, "report: {rr:?}");
+    assert!(rr.missing.iter().any(|x| x.reference == "block/nope" && x.kind == "texture"), "{:?}", rr.missing);
+    assert!(rr.missing.iter().any(|x| x.reference == "#missingvar" && x.kind == "variable"), "{:?}", rr.missing);
+    assert!(!rr.missing.iter().any(|x| x.reference == "block/used"), "{:?}", rr.missing);
+
+    // --- unused & duplicates ---
+    let un = hygiene::find_unused(&p(&pack)).unwrap();
+    let rels: Vec<&str> = un.unused.iter().map(|u| u.rel.as_str()).collect();
+    assert!(rels.contains(&"assets/minecraft/textures/block/lonely.png"), "{rels:?}");
+    assert!(rels.contains(&"assets/minecraft/textures/block/a_copy.png"), "{rels:?}");
+    assert!(!rels.contains(&"assets/minecraft/textures/block/used.png"), "{rels:?}");
+    let du = hygiene::find_duplicates(&p(&pack)).unwrap();
+    assert_eq!(du.groups.len(), 1, "{du:?}");
+    assert_eq!(du.groups[0].files.len(), 2);
+    assert!(du.wasted_bytes > 0);
+
+    // --- find & replace (dry run then apply) ---
+    let dry = hygiene::replace_text(&p(&pack), "block/used", "block/renamed", "json", true, true).unwrap();
+    assert!(dry.occurrences >= 1 && dry.files_changed == 1 && !dry.applied && dry.backup.is_none());
+    let model_before = fs::read_to_string(m.join("block/m.json")).unwrap();
+    assert!(model_before.contains("block/used"), "dry run must not modify files");
+    let applied = hygiene::replace_text(&p(&pack), "block/used", "block/renamed", "json", true, false).unwrap();
+    assert!(applied.applied && applied.backup.is_some());
+    assert!(fs::read_to_string(m.join("block/m.json")).unwrap().contains("block/renamed"));
+    let backup_zip = PathBuf::from(applied.backup.clone().unwrap());
+    assert!(backup_zip.is_file());
+    // restore the original name for the next checks
+    let _ = hygiene::replace_text(&p(&pack), "block/renamed", "block/used", "json", true, false).unwrap();
+
+    // --- rename texture with reference update ---
+    let old_rel = "assets/minecraft/textures/block/a.png";
+    let new_rel = "assets/minecraft/textures/block/renamed_a.png";
+    let rn_dry = hygiene::rename_texture(&p(&pack), old_rel, new_rel, true).unwrap();
+    assert!(rn_dry.references_updated >= 1 && !rn_dry.applied, "{rn_dry:?}");
+    assert!(pack.join(old_rel).is_file());
+    let rn = hygiene::rename_texture(&p(&pack), old_rel, new_rel, false).unwrap();
+    assert!(rn.applied && rn.backup.is_some());
+    assert!(pack.join(new_rel).is_file(), "renamed file should exist");
+    let after = fs::read_to_string(m.join("block/m.json")).unwrap();
+    assert!(after.contains("minecraft:block/renamed_a"), "model should reference the new name: {after}");
+    assert!(!after.contains("minecraft:block/a\""), "{after}");
+    // renaming onto an existing file must fail
+    assert!(hygiene::rename_texture(&p(&pack), "assets/minecraft/textures/block/used.png", new_rel, true).is_err());
+
+    // --- animation sidecar ---
+    let png = pack.join("assets/minecraft/textures/block/used.png");
+    let info0 = anim::read_animation(&p(&png));
+    assert!(!info0.exists);
+    let info1 = anim::write_animation(&p(&png), r#"{"animation":{"frametime":3,"interpolate":true}}"#).unwrap();
+    assert!(info1.exists && info1.frametime == 3 && info1.interpolate && !info1.has_frames);
+    assert!(PathBuf::from(&info1.path).is_file());
+    assert!(anim::write_animation(&p(&png), "not json").is_err());
+    assert!(anim::write_animation(&p(&png), r#"{"other":{}}"#).is_err());
+    let info2 = anim::write_animation(&p(&png), "").unwrap();
+    assert!(!info2.exists && !PathBuf::from(&info1.path).exists());
+
+    // --- pack.mcmeta + icon ---
+    let meta = packmeta::read_pack_meta(&p(&pack));
+    assert_eq!(meta.description, "old");
+    assert_eq!(meta.pack_format, Some(3));
+    packmeta::write_pack_meta(&p(&pack), "My pack", 97, Some(104)).unwrap();
+    let meta2 = packmeta::read_pack_meta(&p(&pack));
+    assert_eq!(meta2.description, "My pack");
+    assert_eq!(meta2.min_format, Some(97));
+    assert_eq!(meta2.max_format, Some(104));
+    assert!(packmeta::write_pack_meta(&p(&pack), "x", 104, Some(97)).is_err());
+    let src_png = tmp.join("icon.png");
+    write_solid_png(&src_png, 32, 32, [1, 2, 3, 255]);
+    packmeta::set_pack_icon(&p(&pack), &p(&src_png)).unwrap();
+    assert_eq!(pngutil::file_dims(&pack.join("pack.png")).unwrap(), (128, 128));
+
+    // --- model preview resolution ---
+    let mi = preview::resolve_model(&p(&pack), "assets/minecraft/models/block/m.json").unwrap();
+    assert!(mi.cube, "{mi:?}");
+    let all = mi.textures.iter().find(|t| t.var == "all").expect("all var");
+    assert_eq!(all.reference, "block/used");
+    assert!(all.in_pack && all.png_rel == "assets/minecraft/textures/block/used.png");
+    let bad = preview::resolve_model(&p(&pack), "assets/minecraft/models/block/bad.json").unwrap();
+    assert!(bad.missing.iter().any(|s| s.contains("block/nope")), "{:?}", bad.missing);
+
+    // --- deploy + unpack ---
+    let zip_src = tmp.join("export.zip");
+    ziputil::zip_dir(&pack, &zip_src, |_, _| true).unwrap();
+    let rp = tmp.join("resourcepacks");
+    let dest = launchers::deploy_pack(&p(&rp), &p(&zip_src)).unwrap();
+    assert!(Path::new(&dest).is_file());
+    let unpacked = launchers::unpack_zip(&p(&zip_src)).unwrap();
+    assert!(Path::new(&unpacked).join("pack.mcmeta").is_file());
+    assert!(launchers::deploy_pack(&p(&rp), &p(&tmp.join("nope.zip"))).is_err());
 
     let _ = fs::remove_dir_all(&tmp);
 }

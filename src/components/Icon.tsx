@@ -31,7 +31,12 @@ export type IconName =
   | "save"
   | "external"
   | "cube"
-  | "sliders";
+  | "sliders"
+  | "pencil"
+  | "eye"
+  | "sparkles"
+  | "globe"
+  | "send";
 
 const PATHS: Record<IconName, ReactNode> = {
   dashboard: (
@@ -196,6 +201,38 @@ const PATHS: Record<IconName, ReactNode> = {
       <circle cx="16" cy="6" r="2" />
       <circle cx="10" cy="12" r="2" />
       <circle cx="18" cy="18" r="2" />
+    </>
+  ),
+  pencil: (
+    <>
+      <path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5 4 20z" />
+      <path d="M14 6.5l3.5 3.5" />
+    </>
+  ),
+  eye: (
+    <>
+      <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </>
+  ),
+  sparkles: (
+    <>
+      <path d="M11 4l1.7 4.3L17 10l-4.3 1.7L11 16l-1.7-4.3L5 10l4.3-1.7L11 4z" />
+      <path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z" />
+      <path d="M5 16.5v3M3.5 18h3" />
+    </>
+  ),
+  globe: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18" />
+      <path d="M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z" />
+    </>
+  ),
+  send: (
+    <>
+      <path d="M21 3L3 10.5l6.8 2.7L12.5 20 21 3z" />
+      <path d="M9.8 13.2L21 3" />
     </>
   ),
 };

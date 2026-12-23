@@ -6,7 +6,10 @@ use std::path::Path;
 
 use crate::config::{load_config, save_config as write_config, Config};
 use crate::fsutil;
-use crate::{backup, blockbench, diff, export, gui, inspect, migrate, model, repair, template, texture, validate};
+use crate::{
+    anim, backup, blockbench, diff, export, gui, hygiene, inspect, launchers, migrate, model, packmeta,
+    preview, repair, template, texture, validate, vanilla,
+};
 
 #[derive(Serialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -230,4 +233,136 @@ pub fn open_file(path: String) -> Result<(), String> {
 #[tauri::command]
 pub fn open_url(url: String) -> Result<(), String> {
     blockbench::open_url(&url)
+}
+
+// ---------------------------------------------------------------- v3: hygiene & refactoring
+
+#[tauri::command]
+pub fn check_references(pack_dir: String) -> Result<hygiene::RefReport, String> {
+    hygiene::check_references(&pack_dir)
+}
+
+#[tauri::command]
+pub fn find_unused_textures(pack_dir: String) -> Result<hygiene::UnusedReport, String> {
+    hygiene::find_unused(&pack_dir)
+}
+
+#[tauri::command]
+pub fn find_duplicate_textures(pack_dir: String) -> Result<hygiene::DupReport, String> {
+    hygiene::find_duplicates(&pack_dir)
+}
+
+#[tauri::command]
+pub fn replace_text(
+    pack_dir: String,
+    find: String,
+    replace: String,
+    ext_filter: String,
+    case_sensitive: bool,
+    dry_run: bool,
+) -> Result<hygiene::ReplaceReport, String> {
+    hygiene::replace_text(&pack_dir, &find, &replace, &ext_filter, case_sensitive, dry_run)
+}
+
+#[tauri::command]
+pub fn rename_texture(
+    pack_dir: String,
+    old_rel: String,
+    new_rel: String,
+    dry_run: bool,
+) -> Result<hygiene::RenameReport, String> {
+    hygiene::rename_texture(&pack_dir, &old_rel, &new_rel, dry_run)
+}
+
+#[tauri::command]
+pub fn rename_file(
+    pack_dir: String,
+    old_rel: String,
+    new_rel: String,
+    dry_run: bool,
+) -> Result<hygiene::RenameReport, String> {
+    hygiene::rename_file(&pack_dir, &old_rel, &new_rel, dry_run)
+}
+
+// ---------------------------------------------------------------- v3: animation sidecars
+
+#[tauri::command]
+pub fn read_animation(png_path: String) -> anim::AnimInfo {
+    anim::read_animation(&png_path)
+}
+
+#[tauri::command]
+pub fn write_animation(png_path: String, content: String) -> Result<anim::AnimInfo, String> {
+    anim::write_animation(&png_path, &content)
+}
+
+// ---------------------------------------------------------------- v3: vanilla library
+
+#[tauri::command]
+pub fn vanilla_status() -> vanilla::VanillaStatus {
+    vanilla::status()
+}
+
+#[tauri::command]
+pub fn download_vanilla() -> Result<vanilla::VanillaStatus, String> {
+    vanilla::download()
+}
+
+#[tauri::command]
+pub fn vanilla_assets(filter: String) -> Vec<String> {
+    vanilla::assets(&filter)
+}
+
+#[tauri::command]
+pub fn vanilla_asset_b64(entry: String) -> Result<String, String> {
+    vanilla::asset_b64(&entry)
+}
+
+#[tauri::command]
+pub fn vanilla_override(pack_dir: String, entry: String) -> Result<Vec<String>, String> {
+    vanilla::override_with_sidecar(&pack_dir, &entry)
+}
+
+// ---------------------------------------------------------------- v3: deploy & launchers
+
+#[tauri::command]
+pub fn detect_launchers() -> Vec<launchers::LauncherTarget> {
+    launchers::detect_launchers()
+}
+
+#[tauri::command]
+pub fn deploy_pack(resourcepacks_dir: String, zip_path: String) -> Result<String, String> {
+    launchers::deploy_pack(&resourcepacks_dir, &zip_path)
+}
+
+#[tauri::command]
+pub fn unpack_zip(zip_path: String) -> Result<String, String> {
+    launchers::unpack_zip(&zip_path)
+}
+
+// ---------------------------------------------------------------- v3: pack metadata / icon / preview
+
+#[tauri::command]
+pub fn read_pack_meta(pack_dir: String) -> packmeta::PackMetaInfo {
+    packmeta::read_pack_meta(&pack_dir)
+}
+
+#[tauri::command]
+pub fn write_pack_meta(
+    pack_dir: String,
+    description: String,
+    min_format: u32,
+    max_format: Option<u32>,
+) -> Result<String, String> {
+    packmeta::write_pack_meta(&pack_dir, &description, min_format, max_format)
+}
+
+#[tauri::command]
+pub fn set_pack_icon(pack_dir: String, source_png: String) -> Result<String, String> {
+    packmeta::set_pack_icon(&pack_dir, &source_png)
+}
+
+#[tauri::command]
+pub fn preview_model(pack_dir: String, model_rel: String) -> Result<preview::ModelInfo, String> {
+    preview::resolve_model(&pack_dir, &model_rel)
 }

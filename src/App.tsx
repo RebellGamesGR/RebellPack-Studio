@@ -1,18 +1,25 @@
-import { baseName } from "./api";
+import { useEffect } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { api, baseName } from "./api";
 import { Icon, type IconName } from "./components/Icon";
 import { ConfirmHost, ToastHost, UpdateHost, WelcomeModal } from "./components/Overlays";
 import About from "./pages/About";
 import Backups from "./pages/Backups";
 import Dashboard from "./pages/Dashboard";
+import Deploy from "./pages/Deploy";
 import Guide from "./pages/Guide";
 import GuiTools from "./pages/GuiTools";
+import Hygiene from "./pages/Hygiene";
 import Inspector from "./pages/Inspector";
 import Models from "./pages/Models";
+import Preview from "./pages/Preview";
 import Repair from "./pages/Repair";
 import Template from "./pages/Template";
+import TextureEditor from "./pages/TextureEditor";
 import Textures from "./pages/Textures";
 import Tools from "./pages/Tools";
 import Validate from "./pages/Validate";
+import Vanilla from "./pages/Vanilla";
 import Workflow from "./pages/Workflow";
 import { StudioProvider, useStudio, type PageId } from "./store";
 
@@ -30,11 +37,16 @@ const NAV: { section: string; items: { id: PageId; label: string; icon: IconName
     items: [
       { id: "validate", label: "Validator", icon: "shield" },
       { id: "textures", label: "Texture Browser", icon: "image" },
+      { id: "editor", label: "Texture Editor", icon: "pencil" },
       { id: "models", label: "Model Editor", icon: "braces" },
+      { id: "preview", label: "Live Preview", icon: "eye" },
+      { id: "hygiene", label: "Pack Hygiene", icon: "sparkles" },
       { id: "inspector", label: "Inspector", icon: "search" },
       { id: "gui", label: "GUI Tools", icon: "layout" },
       { id: "repair", label: "Diff & Repair", icon: "hammer" },
       { id: "backups", label: "Backups", icon: "archive" },
+      { id: "vanilla", label: "Vanilla Library", icon: "globe" },
+      { id: "deploy", label: "Deploy & Pack Info", icon: "send" },
     ],
   },
   {
@@ -60,6 +72,11 @@ const META: Record<PageId, { title: string; subtitle: string }> = {
   template: { title: "Template Pack", subtitle: "Create a clean starter pack" },
   guide: { title: "Workflow Guide", subtitle: "Recommended order of operations" },
   about: { title: "About", subtitle: "Version and quick start" },
+  editor: { title: "Texture Editor", subtitle: "Paint pixels and edit animation sidecars" },
+  preview: { title: "Live Preview", subtitle: "See models and GUI sheets in context" },
+  hygiene: { title: "Pack Hygiene", subtitle: "References, unused textures, duplicates and refactors" },
+  vanilla: { title: "Vanilla Library", subtitle: "Browse official vanilla assets and override them" },
+  deploy: { title: "Deploy & Pack Info", subtitle: "Install into a launcher and edit pack.mcmeta" },
 };
 
 function renderPage(page: PageId) {
@@ -90,12 +107,52 @@ function renderPage(page: PageId) {
       return <Guide />;
     case "about":
       return <About />;
+    case "editor":
+      return <TextureEditor />;
+    case "preview":
+      return <Preview />;
+    case "hygiene":
+      return <Hygiene />;
+    case "vanilla":
+      return <Vanilla />;
+    case "deploy":
+      return <Deploy />;
   }
 }
 
 function Shell() {
-  const { page, navigate, packDir, selectPack, dark, toggleTheme, status, busy, summary, appVersion, update, checkForUpdates } = useStudio();
+  const { page, navigate, packDir, setPackDir, selectPack, dark, toggleTheme, status, busy, summary, appVersion, update, checkForUpdates, addLog, showToast } = useStudio();
   const meta = META[page];
+
+  // Drag & drop a pack folder (or ZIP) onto the window.
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    getCurrentWebview()
+      .onDragDropEvent((event) => {
+        if (event.payload.type !== "drop" || event.payload.paths.length === 0) return;
+        const path = event.payload.paths[0];
+        if (path.toLowerCase().endsWith(".zip")) {
+          api
+            .unpackZip(path)
+            .then((dir) => {
+              setPackDir(dir);
+              showToast(`Unpacked and selected ${baseName(dir)}`, "ok");
+            })
+            .catch((e) => addLog(`Could not unpack ${path}: ${String(e)}`, "error"));
+        } else {
+          setPackDir(path);
+          showToast(`Selected ${baseName(path)}`, "ok");
+          addLog(`Dropped pack folder: ${path}`, "cmd");
+        }
+      })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => undefined);
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [setPackDir, addLog, showToast]);
 
   return (
     <div className="app">

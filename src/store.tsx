@@ -17,7 +17,12 @@ export type PageId =
   | "backups"
   | "template"
   | "guide"
-  | "about";
+  | "about"
+  | "editor"
+  | "preview"
+  | "hygiene"
+  | "vanilla"
+  | "deploy";
 
 export type LogKind = "info" | "ok" | "warn" | "error" | "cmd";
 export type LogLine = { id: number; time: string; kind: LogKind; text: string };

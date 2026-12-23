@@ -14,6 +14,8 @@ export default function Models() {
   const [check, setCheck] = useState<JsonCheck | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [missingModelsDir, setMissingModelsDir] = useState(false);
+  const [undoCount, setUndoCount] = useState(0);
+  const undoRef = useRef<string[]>([]);
   const loadedFor = useRef("");
 
   useEffect(() => {
@@ -61,6 +63,22 @@ export default function Models() {
 
   const dirty = content !== saved;
 
+  const pushUndo = (prev: string) => {
+    undoRef.current.push(prev);
+    if (undoRef.current.length > 100) undoRef.current.shift();
+    setUndoCount(undoRef.current.length);
+  };
+  const editContent = (next: string) => {
+    pushUndo(content);
+    setContent(next);
+  };
+  const undoEdit = () => {
+    const prev = undoRef.current.pop();
+    if (prev === undefined) return;
+    setContent(prev);
+    setUndoCount(undoRef.current.length);
+  };
+
   const handleSelect = async (rel: string) => {
     if (dirty) {
       const ok = await confirm({
@@ -78,6 +96,8 @@ export default function Models() {
       setContent(text);
       setSaved(text);
       setCheck(null);
+      undoRef.current = [];
+      setUndoCount(0);
       setStatus(`Opened ${rel}`);
     } catch (e) {
       showToast(errText(e), "error");
@@ -128,7 +148,7 @@ export default function Models() {
     if (!current) return;
     try {
       const r = await api.remapJsonText(content);
-      setContent(r.content);
+      editContent(r.content);
       addLog(`Remapped ${r.changes} texture path(s) in ${current} — click Save to apply`, r.changes ? "ok" : "info");
       setStatus(r.changes ? `Remapped ${r.changes} texture path(s) — not saved yet` : "No legacy texture paths found");
       if (r.changes === 0) showToast("No legacy texture paths found", "info");
@@ -201,6 +221,9 @@ export default function Models() {
         <button className="btn btn-ghost btn-sm" onClick={() => void handleRemapAll()} disabled={!models.length || busy}>
           <Icon name="zap" size={14} /> Remap all models
         </button>
+        <button className="btn btn-ghost btn-sm" onClick={undoEdit} disabled={!current || undoCount === 0} title="Undo the last edit (Ctrl+Z)">
+          <Icon name="refresh" size={14} /> Undo{undoCount ? ` (${undoCount})` : ""}
+        </button>
         <button className="btn btn-primary btn-sm" onClick={() => void handleSave()} disabled={!current || !dirty || busy}>
           <Icon name="save" size={14} /> Save
         </button>
@@ -260,11 +283,15 @@ export default function Models() {
                 className="json-editor"
                 value={content}
                 spellCheck={false}
-                onChange={(e) => setContent(e.target.value)}
+                onChange={(e) => editContent(e.target.value)}
                 onKeyDown={(e) => {
                   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
                     e.preventDefault();
                     void handleSave();
+                  }
+                  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+                    e.preventDefault();
+                    undoEdit();
                   }
                   if (e.key === "Tab") {
                     e.preventDefault();
@@ -272,7 +299,7 @@ export default function Models() {
                     const start = el.selectionStart;
                     const end = el.selectionEnd;
                     const next = content.slice(0, start) + "  " + content.slice(end);
-                    setContent(next);
+                    editContent(next);
                     requestAnimationFrame(() => {
                       el.selectionStart = el.selectionEnd = start + 2;
                     });

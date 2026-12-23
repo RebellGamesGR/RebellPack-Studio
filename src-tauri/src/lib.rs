@@ -1,5 +1,6 @@
 //! RebellPack Studio — Tauri v2 backend (Rust) for the Minecraft resource pack toolkit.
 
+pub mod anim;
 pub mod backup;
 pub mod blockbench;
 pub mod commands;
@@ -9,14 +10,19 @@ pub mod diff;
 pub mod export;
 pub mod fsutil;
 pub mod gui;
+pub mod hygiene;
 pub mod inspect;
+pub mod launchers;
 pub mod migrate;
 pub mod model;
+pub mod packmeta;
 pub mod pngutil;
+pub mod preview;
 pub mod repair;
 pub mod template;
 pub mod texture;
 pub mod validate;
+pub mod vanilla;
 pub mod ziputil;
 
 #[cfg(test)]
@@ -57,6 +63,26 @@ pub fn run() {
             commands::open_path,
             commands::open_file,
             commands::open_url,
+            commands::check_references,
+            commands::find_unused_textures,
+            commands::find_duplicate_textures,
+            commands::replace_text,
+            commands::rename_texture,
+            commands::rename_file,
+            commands::read_animation,
+            commands::write_animation,
+            commands::vanilla_status,
+            commands::download_vanilla,
+            commands::vanilla_assets,
+            commands::vanilla_asset_b64,
+            commands::vanilla_override,
+            commands::detect_launchers,
+            commands::deploy_pack,
+            commands::unpack_zip,
+            commands::read_pack_meta,
+            commands::write_pack_meta,
+            commands::set_pack_icon,
+            commands::preview_model,
         ])
         .run(tauri::generate_context!())
         .expect("error while running RebellPack Studio");
