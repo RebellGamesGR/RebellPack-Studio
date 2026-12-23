@@ -8,7 +8,7 @@ export, with every destructive action backed up first.
 
 | File | Size | SHA-256 |
 | --- | --- | --- |
-| `RebellPack Studio_2.0.0_x64-setup.exe` (Windows installer, per-user) | 1.5 MB | `c5b820a3ba429499adc607d853795c3b4c05d7f8eca77d5860e3afa38edcdb46` |
+| `RebellPack-Studio-2.0.0-x64-setup.exe` (Windows installer, per-user) | 1.5 MB | `c5b820a3ba429499adc607d853795c3b4c05d7f8eca77d5860e3afa38edcdb46` |
 | `RebellPack-Studio-2.0.0-windows-x64-portable.zip` (unzip & run) | 1.8 MB | `d3d72c6c819f2cea72a24f467dd2ecc493a8ad6f33cd9d236e0d9e27f6c585ab` |
 
 Windows 10/11 x64, Microsoft Edge WebView2 runtime (preinstalled on Windows 11). The binaries are not code-signed —

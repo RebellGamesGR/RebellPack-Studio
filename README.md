@@ -46,7 +46,7 @@ Grab the latest build from the [**Releases**](https://github.com/RebellGamesGR/R
 
 | Asset | What it is |
 | --- | --- |
-| `RebellPack Studio_2.0.0_x64-setup.exe` | Windows installer (per-user, no admin prompt needed) |
+| `RebellPack-Studio-2.0.0-x64-setup.exe` | Windows installer (per-user, no admin prompt needed) |
 | `RebellPack-Studio-2.0.0-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe` |
 
 Requirements: Windows 10/11 x64. The Microsoft Edge WebView2 runtime is required; it is preinstalled on Windows 11 and
