@@ -204,7 +204,82 @@ function imgFromDataUrl(url: string): Promise<HTMLImageElement> {
   });
 }
 
-function drawScene(canvas: HTMLCanvasElement, model: ModelJson, images: Record<string, HTMLImageElement | null>, selected: number | null) {
+export type View = { yaw: number; pitch: number; zoom: number };
+export const DEFAULT_VIEW: View = { yaw: 45, pitch: 35.264, zoom: 1 };
+const VIEW_S = 17;
+
+function viewBasis(view: View) {
+  const yaw = (view.yaw * Math.PI) / 180;
+  const pitch = (view.pitch * Math.PI) / 180;
+  const cp = Math.cos(pitch);
+  const sp = Math.sin(pitch);
+  const cam: Vec3 = [cp * Math.sin(yaw), sp, cp * Math.cos(yaw)];
+  let rx = cam[2];
+  let rz = -cam[0];
+  const rl = Math.hypot(rx, rz) || 1;
+  rx /= rl;
+  rz /= rl;
+  const right: Vec3 = [rx, 0, rz];
+  const up: Vec3 = [
+    cam[1] * right[2] - cam[2] * right[1],
+    cam[2] * right[0] - cam[0] * right[2],
+    cam[0] * right[1] - cam[1] * right[0],
+  ];
+  return { cam, right, up };
+}
+
+function projectWith(p: Vec3, b: ReturnType<typeof viewBasis>, view: View) {
+  const rx = p[0] - 8;
+  const ry = p[1] - 8;
+  const rz = p[2] - 8;
+  const s = VIEW_S * view.zoom;
+  return {
+    x: 300 + (rx * b.right[0] + ry * b.right[1] + rz * b.right[2]) * s,
+    y: 300 - (rx * b.up[0] + ry * b.up[1] + rz * b.up[2]) * s,
+    depth: rx * b.cam[0] + ry * b.cam[1] + rz * b.cam[2],
+  };
+}
+
+function pointInPoly(x: number, y: number, pts: [number, number][]): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i][0];
+    const yi = pts[i][1];
+    const xj = pts[j][0];
+    const yj = pts[j][1];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi || 1e-9) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Topmost element under a canvas point (canvas coordinates 0..600), or null. */
+function hitTestElement(px: number, py: number, els: ModelElement[], view: View): number | null {
+  const b = viewBasis(view);
+  let best: { index: number; depth: number } | null = null;
+  els.forEach((el, index) => {
+    const f = num3(el.from, [0, 0, 0]);
+    const t = num3(el.to, [16, 16, 16]);
+    const faces = el.faces ?? {};
+    for (const fn of FACES) {
+      if (!faces[fn]) continue;
+      const corners = faceCorners(f, t, fn).map((c) => rotatePoint(c, el.rotation));
+      const proj = corners.map((c) => projectWith(c, b, view));
+      const pts = proj.map((q) => [q.x, q.y] as [number, number]);
+      if (!pointInPoly(px, py, pts)) continue;
+      const depth = proj.reduce((a, q) => a + q.depth, 0) / 4;
+      if (!best || depth > best.depth) best = { index, depth };
+    }
+  });
+  return best ? (best as { index: number }).index : null;
+}
+
+function drawScene(
+  canvas: HTMLCanvasElement,
+  model: ModelJson,
+  images: Record<string, HTMLImageElement | null>,
+  selected: number | null,
+  view: View,
+) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const W = (canvas.width = 600);
@@ -217,18 +292,12 @@ function drawScene(canvas: HTMLCanvasElement, model: ModelJson, images: Record<s
   ctx.fillStyle = "rgba(127,127,127,0.08)";
   for (let y = 0; y < H; y += 24) for (let x = 0; x < W; x += 24) if (((x + y) / 24) % 2 === 0) ctx.fillRect(x, y, 24, 24);
 
-  const S = 16.5;
-  const cx = W / 2;
-  const cy = H / 2 + 8;
-  const project = (p: Vec3): [number, number] => [cx + (p[0] - p[2]) * 0.866 * S, cy + ((p[0] + p[2]) * 0.5 - p[1]) * S];
-
   const textures = model.textures ?? {};
   const ownEls = model.elements ?? [];
   const isFlatItem =
     ownEls.length === 0 &&
     ("layer0" in textures || (typeof model.parent === "string" && model.parent.startsWith("builtin/")));
   if (isFlatItem) {
-    // item sprite models (parent builtin/generated or a layer0 texture) are flat 2D images, not cubes
     const img = images["layer0"] ?? images[Object.keys(textures).find((k) => images[k]) ?? ""] ?? null;
     if (img) {
       const s = 400;
@@ -241,9 +310,18 @@ function drawScene(canvas: HTMLCanvasElement, model: ModelJson, images: Record<s
     }
     return;
   }
+
+  const b = viewBasis(view);
   const els = effectiveElements(model);
 
-  type DrawFace = { pts: [number, number][]; depth: number; img: HTMLImageElement | null; uv: [number, number, number, number]; shade: number; sel: boolean };
+  type DrawFace = {
+    pts: [number, number][];
+    depth: number;
+    img: HTMLImageElement | null;
+    uv: [number, number, number, number];
+    shade: number;
+    sel: boolean;
+  };
   const draws: DrawFace[] = [];
 
   els.forEach((el, elIndex) => {
@@ -254,12 +332,12 @@ function drawScene(canvas: HTMLCanvasElement, model: ModelJson, images: Record<s
       const face = faces[faceName];
       if (!face) continue;
       const corners = faceCorners(f, t, faceName).map((c) => rotatePoint(c, el.rotation));
-      const pts = corners.map(project);
-      const depth = corners.reduce((a, c) => a + c[0] + c[1] + c[2], 0) / 4;
+      const proj = corners.map((c) => projectWith(c, b, view));
+      const pts = proj.map((q) => [q.x, q.y] as [number, number]);
+      const depth = proj.reduce((a, q) => a + q.depth, 0) / 4;
       let img: HTMLImageElement | null = null;
       if (face.texture) {
         const key = face.texture.startsWith("#") ? face.texture.slice(1) : null;
-        // for an alias like "#side", the canvas is keyed by the variable name; also try the resolved var
         img = (key && images[key]) || null;
         if (!img && key) {
           const resolved = resolveRef(textures, face.texture);
@@ -267,12 +345,17 @@ function drawScene(canvas: HTMLCanvasElement, model: ModelJson, images: Record<s
         }
       }
       const uvRaw = Array.isArray(face.uv) && face.uv.length === 4 ? (face.uv as number[]) : defaultUv(f, t, faceName);
-      const uv: [number, number, number, number] = [Math.min(uvRaw[0], uvRaw[2]), Math.min(uvRaw[1], uvRaw[3]), Math.max(uvRaw[0], uvRaw[2]), Math.max(uvRaw[1], uvRaw[3])];
+      const uv: [number, number, number, number] = [
+        Math.min(uvRaw[0], uvRaw[2]),
+        Math.min(uvRaw[1], uvRaw[3]),
+        Math.max(uvRaw[0], uvRaw[2]),
+        Math.max(uvRaw[1], uvRaw[3]),
+      ];
       draws.push({ pts, depth, img, uv, shade: SHADE[faceName], sel: elIndex === selected });
     }
   });
 
-  draws.sort((a, b) => a.depth - b.depth);
+  draws.sort((a, c) => a.depth - c.depth);
 
   const crop = document.createElement("canvas");
   const cctx = crop.getContext("2d");
@@ -291,7 +374,6 @@ function drawScene(canvas: HTMLCanvasElement, model: ModelJson, images: Record<s
       cctx.imageSmoothingEnabled = false;
       cctx.clearRect(0, 0, sw, sh);
       cctx.drawImage(d.img, sx, sy, sw, sh, 0, 0, sw, sh);
-      // affine map: (0,0)->tl, (sw,0)->tr, (0,sh)->bl
       const ux = (tr[0] - tl[0]) / sw;
       const uy = (tr[1] - tl[1]) / sw;
       const vx = (bl[0] - tl[0]) / sh;
@@ -302,7 +384,6 @@ function drawScene(canvas: HTMLCanvasElement, model: ModelJson, images: Record<s
       ctx.restore();
       textured = true;
     }
-    // face shading / fallback fill
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.beginPath();
@@ -326,7 +407,7 @@ function drawScene(canvas: HTMLCanvasElement, model: ModelJson, images: Record<s
     ctx.fillStyle = "rgba(148,163,184,0.8)";
     ctx.font = "18px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("No faces to show — add a cube or a face texture.", cx, cy);
+    ctx.fillText("No faces to show — add a cube or a face texture.", W / 2, H / 2);
   }
 }
 
@@ -461,6 +542,12 @@ export function ModelVisual({
   const [pickQuery, setPickQuery] = useState("");
   const [pickScope, setPickScope] = useState<"all" | "pack" | "vanilla">("all");
   const [allFaceVar, setAllFaceVar] = useState("");
+  const [view, setView] = useState<View>(DEFAULT_VIEW);
+  const [drag, setDrag] = useState<{ index: number; from: Vec3; to: Vec3 } | null>(null);
+  type DragState =
+    | { kind: "rotate"; startX: number; startY: number; yaw: number; pitch: number }
+    | { kind: "move"; index: number; startX: number; startY: number; from: Vec3; to: Vec3; curFrom: Vec3; curTo: Vec3 };
+  const dragRef = useRef<DragState | null>(null);
   const [images, setImages] = useState<Record<string, HTMLImageElement | null>>({});
   const [urls, setUrls] = useState<Record<string, string>>({});
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -518,11 +605,16 @@ export function ModelVisual({
     () => Object.entries(parentGeo.inherited).filter(([k]) => !(k in ownTextures)),
     [parentGeo.inherited, ownTextures],
   );
-  // what the canvas renders: own elements when the file has them, otherwise the parent's geometry
+  // what the canvas renders: own elements (with an in-progress drag applied) when the file has them,
+  // otherwise the parent's geometry
   const renderModel = useMemo<ModelJson>(() => {
-    if (elements.length > 0) return { ...value, textures };
-    return { ...value, textures, elements: parentGeo.elements ?? [] };
-  }, [value, textures, elements.length, parentGeo.elements]);
+    const base = elements.length > 0 ? elements : parentGeo.elements ?? [];
+    const els =
+      drag && elements.length > 0
+        ? base.map((e, i) => (i === drag.index ? { ...e, from: drag.from, to: drag.to } : e))
+        : base;
+    return { ...value, textures, elements: els };
+  }, [value, textures, elements, parentGeo.elements, drag]);
 
   // resolve each texture variable to a PNG (pack first, vanilla second)
   const resolvedRefs = useMemo(() => {
@@ -580,10 +672,114 @@ export function ModelVisual({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refsKey, packDir]);
 
-  // redraw whenever the model (incl. inherited geometry), the loaded images or the selection changes
+  // redraw whenever the model (incl. inherited geometry), the loaded images, selection or view changes
   useEffect(() => {
-    if (canvasRef.current) drawScene(canvasRef.current, renderModel, images, sel);
-  }, [renderModel, images, sel, urls]);
+    if (canvasRef.current) drawScene(canvasRef.current, renderModel, images, sel, view);
+  }, [renderModel, images, sel, urls, view]);
+
+  // wheel zoom (non-passive so preventDefault works)
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const f = e.deltaY > 0 ? 0.9 : 1.1;
+      setView((v) => ({ ...v, zoom: Math.max(0.4, Math.min(3, v.zoom * f)) }));
+    };
+    cv.addEventListener("wheel", onWheel, { passive: false });
+    return () => cv.removeEventListener("wheel", onWheel);
+  }, []);
+
+  // ---- canvas interaction: rotate (empty space), move a cube (hit), Shift = up/down, wheel = zoom ----
+  const canvasPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return {
+      x: ((e.clientX - r.left) * e.currentTarget.width) / (r.width || 1),
+      y: ((e.clientY - r.top) * e.currentTarget.height) / (r.height || 1),
+    };
+  };
+
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.button !== 0) return;
+    const pt = canvasPoint(e);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* synthetic events have no capture */
+    }
+    const hit = elements.length > 0 ? hitTestElement(pt.x, pt.y, elements, view) : null;
+    if (hit !== null) {
+      setSelected(hit);
+      const from = num3(elements[hit].from, [0, 0, 0]);
+      const to = num3(elements[hit].to, [16, 16, 16]);
+      dragRef.current = { kind: "move", index: hit, startX: pt.x, startY: pt.y, from, to, curFrom: from, curTo: to };
+      setDrag({ index: hit, from, to });
+    } else {
+      dragRef.current = { kind: "rotate", startX: pt.x, startY: pt.y, yaw: view.yaw, pitch: view.pitch };
+    }
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const pt = canvasPoint(e);
+    const dx = pt.x - d.startX;
+    const dy = pt.y - d.startY;
+    if (d.kind === "rotate") {
+      setView((v) => ({
+        ...v,
+        yaw: d.yaw - dx * 0.4,
+        pitch: Math.max(-85, Math.min(85, d.pitch + dy * 0.35)),
+      }));
+      return;
+    }
+    const b = viewBasis(view);
+    const S = VIEW_S * view.zoom;
+    let move: Vec3 = [0, 0, 0];
+    if (e.shiftKey) {
+      const k = -dy / (b.up[1] * S || 1);
+      move = [0, Math.round(k * 4) / 4, 0];
+    } else {
+      // screen delta (dx, dy) → world delta (a, 0, c) on the ground plane
+      const a11 = b.right[0];
+      const a12 = b.right[2];
+      const b1 = dx / S;
+      const a21 = b.up[0];
+      const a22 = b.up[2];
+      const b2 = -dy / S;
+      const det = a11 * a22 - a12 * a21;
+      if (Math.abs(det) > 1e-6) {
+        const a = (b1 * a22 - a12 * b2) / det;
+        const c = (a11 * b2 - b1 * a21) / det;
+        move = [Math.round(a * 4) / 4, 0, Math.round(c * 4) / 4];
+      }
+    }
+    const clamp = (v: number) => Math.max(-16, Math.min(32, v));
+    const curFrom: Vec3 = [clamp(d.from[0] + move[0]), clamp(d.from[1] + move[1]), clamp(d.from[2] + move[2])];
+    const curTo: Vec3 = [clamp(d.to[0] + move[0]), clamp(d.to[1] + move[1]), clamp(d.to[2] + move[2])];
+    d.curFrom = curFrom;
+    d.curTo = curTo;
+    setDrag({ index: d.index, from: curFrom, to: curTo });
+  };
+
+  const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    if (!d || d.kind !== "move") return;
+    setDrag(null);
+    const same = d.curFrom.every((v, i) => v === d.from[i]) && d.curTo.every((v, i) => v === d.to[i]);
+    if (!same) {
+      setElements(
+        elements.map((el, i) => (i === d.index ? { ...el, from: d.curFrom, to: d.curTo } : el)),
+      );
+      setSelected(d.index);
+    }
+  };
 
   useEffect(() => {
     setSelected(null);
@@ -775,10 +971,23 @@ export function ModelVisual({
     <div className="mv-wrap">
       <div className="mv-preview">
         <div className="preview-stage preview-stage-free mv-stage">
-          <canvas ref={canvasRef} className="model-canvas pixelated mv-canvas" />
+          <canvas
+            ref={canvasRef}
+            className={`model-canvas pixelated mv-canvas ${drag ? "mv-dragging" : ""}`}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+          />
+        </div>
+        <div className="mv-view-bar">
+          <span className="muted small">Drag the canvas to rotate · drag a cube to move it · hold Shift to lift · wheel to zoom</span>
+          <button className="btn btn-ghost btn-sm" onClick={() => setView(DEFAULT_VIEW)} title="Back to the default isometric view">
+            <Icon name="refresh" size={13} /> Reset view
+          </button>
         </div>
         <div className="muted small mv-hint">
-          Isometric preview of this model's cubes — drag-free, updates as you edit. Select a cube to outline it in
+          Isometric preview — updates as you edit and as you drag cubes. The selected cube is outlined in
           amber.{" "}
           {elements.length === 0
             ? parentGeo.elements

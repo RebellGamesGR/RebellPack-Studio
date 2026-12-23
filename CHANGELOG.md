@@ -22,6 +22,17 @@ All notable changes to RebellPack Studio are documented here. The format follows
   warning explaining that grass/foliage tint will break.
 - Python `tools/rename_maps.json` synced.
 
+## [3.0.0-beta.12] — 2026-12-23 — BETA
+
+### Direct manipulation on the model preview canvas
+
+- The isometric preview is now interactive: **drag a cube** to move it on the ground plane (snaps to 0.25 units),
+  **hold Shift while dragging** to lift/lower it, **drag empty space** to rotate the view (yaw + pitch), **mouse wheel**
+  to zoom (0.4×–3×), and a **Reset view** button back to the default isometric angle.
+- Clicking a cube in the preview selects it (hit-testing on the projected faces, topmost face wins); the move is one
+  undo step (committed on release, not per mouse-move) and goes through the normal Save button.
+- Rendering now uses a proper orthographic orbit camera (yaw/pitch basis vectors) instead of the fixed projection.
+
 ## [3.0.0-beta.11] — 2026-12-23 — BETA
 
 ### Model editor made easier for non-technical users
@@ -363,3 +374,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [3.0.0-beta.9]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.9
 [3.0.0-beta.10]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.10
 [3.0.0-beta.11]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.11
+[3.0.0-beta.12]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.12

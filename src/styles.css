@@ -3014,3 +3014,9 @@ button:disabled {
 .mv-note-btns { display: inline-flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
 .mv-face-quick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .mv-face-thumb { width: 18px; height: 18px; flex: none; }
+
+/* ---- Model visual editor: interactive canvas ---- */
+.mv-canvas { cursor: grab; touch-action: none; }
+.mv-canvas.mv-dragging { cursor: grabbing; }
+.mv-view-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.mv-view-bar .small { line-height: 1.35; }
