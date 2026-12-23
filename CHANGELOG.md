@@ -22,7 +22,7 @@ All notable changes to RebellPack Studio are documented here. The format follows
   warning explaining that grass/foliage tint will break.
 - Python `tools/rename_maps.json` synced.
 
-## [3.0.0-beta.7] — 2026-12-23 — BETA
+## [3.0.0-beta.8] — 2026-12-23 — BETA
 
 ### Mobs with broken textures after migration (cow, pig, mooshroom, rabbits, magma cube)
 
@@ -311,5 +311,5 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [3.0.0-beta.4]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.4
 [3.0.0-beta.5]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.5
 [3.0.0-beta.6]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.6
-[3.0.0-beta.7]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.7
+[3.0.0-beta.8]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.8
 [3.0.0-beta.7]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.7
