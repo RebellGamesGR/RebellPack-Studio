@@ -1,0 +1,248 @@
+<p align="center">
+  <img src="app-icon.png" alt="RebellPack Studio icon" width="112" />
+</p>
+
+<h1 align="center">RebellPack Studio</h1>
+
+<p align="center">
+  A workflow-oriented toolkit for Minecraft resource packs — <strong>migrate, validate, repair, browse, edit and export</strong> without touching a single file by hand.
+</p>
+
+<p align="center">
+  <a href="https://github.com/agalitsas/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v2.0.0-5b8cff" alt="Release"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20x64-3ecf8e" alt="Platform">
+  <img src="https://img.shields.io/badge/Tauri-2-24C8DB" alt="Tauri 2">
+  <img src="https://img.shields.io/badge/Rust-backend-dea584" alt="Rust">
+  <img src="https://img.shields.io/badge/React-19-61dafb" alt="React 19">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-8e99ad" alt="MIT License"></a>
+</p>
+
+RebellPack Studio started life as a Python/Tkinter collection of helper scripts for keeping a large custom resource pack
+alive through Minecraft's resource pack format changes. Version 2 is a ground-up rebuild as a single desktop
+application — **Tauri 2 + React + TypeScript** in the frontend, **Rust** for every file operation — with the original
+rename maps, target path tables and GUI reference sizes baked straight into the binary.
+
+---
+
+## Screenshots
+
+| Dashboard | Texture browser |
+| --- | --- |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Texture browser](docs/screenshots/textures.png) |
+
+| Validator | GUI checker |
+| --- | --- |
+| ![Validator](docs/screenshots/validator.png) | ![GUI checker](docs/screenshots/gui-checker.png) |
+
+| Workflow console | Light theme |
+| --- | --- |
+| ![Workflow](docs/screenshots/workflow.png) | ![Dashboard light theme](docs/screenshots/dashboard-light.png) |
+
+---
+
+## Download & install
+
+Grab the latest build from the [**Releases**](https://github.com/agalitsas/RebellPack-Studio/releases/latest) page.
+
+| Asset | What it is |
+| --- | --- |
+| `RebellPack Studio_2.0.0_x64-setup.exe` | Windows installer (per-user, no admin prompt needed) |
+| `RebellPack-Studio-2.0.0-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe` |
+
+Requirements: Windows 10/11 x64. The Microsoft Edge WebView2 runtime is required; it is preinstalled on Windows 11 and
+current Windows 10. No other dependencies — the app has no runtime data files and does not need the internet.
+
+> The binaries are not code-signed, so Windows SmartScreen may show its "unknown publisher" prompt on first launch:
+> choose **More info → Run anyway**.
+
+## What it does
+
+- **Migrate** an old 1.12-era resource pack to the 26.x layout. Folder reorganisations (`textures/blocks` → `textures/block`,
+  `textures/effect` → `textures/mob_effect`, …), block/item/entity rename maps, cross-folder moves, mob-prefixed entity
+  textures, a deterministic fallback for ambiguous files, an unresolved-file report, and a clean ZIP of the result.
+- **Validate** a pack: `pack.mcmeta`, full decode of every PNG, JSON / `.mcmeta` parsing, uppercase or spaced paths,
+  stray files in the pack root, and panorama cubemap completeness and size consistency.
+- **Repair** safely: every destructive action writes a `*_backup_YYYYMMDD_HHMMSS.zip` next to the pack first. Repair
+  removes mismatched panorama sides, legacy `models/` and `blockstates/` folders, and obsolete unicode font pages.
+- **Compare** two pack versions with an asset diff (added / removed files with counts).
+- **Browse textures**: thumbnails and pixel-crisp previews of every PNG, dimension and size facts, search, reveal in
+  Explorer, and nearest-neighbour resizing — one texture or the whole pack — while GUI sheets, font pages and
+  `pack.png` are protected and copied unchanged.
+- **Edit models**: JSON editor with validation, single-file texture-path remapping, and backup + batch remap of every
+  model in a folder.
+- **Inspect** every file in the pack: type, size, PNG dimensions, JSON element/texture counts, animation frame times,
+  `.properties` line counts.
+- **GUI tools**: compare GUI sheet sizes against vanilla 26.4.1 reference sizes (OK / MISMATCH / BROKEN / CUSTOM), and
+  slice a GUI sheet into `rNN_cNN.png` tiles with a live grid overlay.
+- **Backups**: list the backup ZIPs next to the pack and restore one into a fresh folder — the current pack is never
+  overwritten.
+- **Create template packs** at 16, 32, 64, 128 or 256 px with the modern `pack.mcmeta` and texture folders in place.
+- **Export** a clean, installable ZIP, skipping `.DS_Store` and `__MACOSX` artifacts.
+- **Blockbench** is detected automatically (PATH, Program Files, or `%LOCALAPPDATA%\Programs`) and can be launched
+  from inside the studio; the download page opens if it is not installed.
+- **Dark and light themes**, activity log, and confirmation dialogs on every destructive action.
+
+Everything lives in one window: the sidebar switches between Dashboard, Workflow, All Tools and a dedicated workspace
+for each tool, and the selected pack is shared across all of them.
+
+## Quick start
+
+1. Click the pack chip in the top bar and choose your resource pack folder.
+2. Open **Workflow** and run **Migration** if the pack predates 1.13 (the output is written next to the source pack as
+   `<name>_26.3`, with a ZIP and report).
+3. Run **Validate** — fix or repair anything it flags.
+4. Use **Texture Browser**, **Model Editor** and **GUI Tools** to adjust the pack; the inspector and backups are there
+   when you need them.
+5. Run **Export Pack** to build `<pack>_export.zip` and drop it into your `resourcepacks` folder.
+
+The **Workflow Guide** page in the app walks through the same steps with jump links, and **About** has the quick start
+on demand.
+
+## How the migration works
+
+For every file in the legacy pack the studio builds a set of candidate modern paths:
+
+1. **Cross-folder overrides** for the handful of files that moved between folders (e.g.
+   `entity/zombie_pigman.png` → `entity/piglin/zombified_piglin.png`, `entity/cow/cow.png` → `entity/cow/cow_temperate.png`).
+2. **Directory reorganisation** (`textures/blocks/` → `textures/block/`, `textures/items/` → `textures/item/`,
+   `textures/effect/` → `textures/mob_effect/`, `textures/entity/endercrystal/` → `textures/entity/end_crystal/`).
+3. **Rename maps** for block, item and entity textures.
+4. **Entity naming** — 1.12 `entity/<mob>/<variant>.png` maps to `entity/<mob>/<mob>_<variant>.png`.
+5. **Same-file-name candidates** from the target 26.3 path list.
+
+Candidates that actually exist in the 26.3 path list are preferred; the one sharing the longest matching folder prefix
+wins. When several tie, the candidate derived directly from the legacy path (steps 1–4) is chosen, then lexicographic
+order — the result is deterministic and keeps textures in their proper folder. Files with no in-scope candidate are
+copied on their legacy path and listed in the migration report.
+
+Example run on a real 1.12 pack (1,679 files):
+
+```
+source 1679 · copied 1255 · mapped 1104 · unresolved 151 · skipped 424 · collisions 26
+```
+
+`skipped` covers files that do not belong in a modern pack (legacy `models/` and `blockstates/`, unicode font pages,
+panorama sides — those are rebuilt by the game or by the repair step).
+
+## Reference
+
+| Workspace | What it is for |
+| --- | --- |
+| **Dashboard** | Pack health at a glance: file/PNG counts, size, errors, warnings, workflow stepper, activity log |
+| **Workflow** | Guided one-window actions: migrate, validate, auto-fix, export, with console output and migration stats |
+| **All Tools** | Launch pad with every workspace grouped by stage |
+| **Validator** | Full pack health checks with filterable issues (All / Errors / Warnings / Passed) |
+| **Texture Browser** | Searchable PNG grid, preview, dimensions, reveal/open, single and batch resize |
+| **Model Editor** | Model JSON list + editor, JSON validation, texture path remap (single or all models) |
+| **Inspector** | Searchable file table with metadata; double-click opens the file |
+| **GUI Tools** | GUI Checker and GUI Sheet Slicer in tabs |
+| **Diff & Repair** | Asset diff, one-click repair with backup, Blockbench launch |
+| **Backups** | List backups beside the pack and restore to a new folder |
+| **Template Pack** | Starter pack generator (name, resolution, output folder) |
+| **Workflow Guide / About** | Recommended order of operations, version info, quick start |
+
+### Where things are stored
+
+- `%APPDATA%\RebellPackStudio\config.json` — `last_pack`, `dark_mode`, `welcome_seen`. The studio also reads the legacy
+  `%APPDATA%\RebellCraftStudio\config.json`, so the last pack selected in the Python studio carries over.
+- Migrated packs: `<source>_26.3\` plus `<source>_26.3.zip` and `<source>_26.3_migration_report.txt` next to the source.
+- Resized packs: `<pack>_resized_<resolution>\` next to the pack.
+- Backups: `<pack>_backup_<YYYYMMDD_HHMMSS>.zip` next to the pack.
+- Restored backups: `<pack>_restored_<YYYYMMDD_HHMMSS>\` next to the pack.
+- GUI slices: `<sheet>_slices\rNN_cNN.png` next to the sheet.
+- Exports: `<pack>_export.zip` next to the pack.
+
+## Development
+
+Requirements: Node.js 20+, npm, a Rust toolchain (`rustc`/`cargo` stable) with the MSVC build tools on Windows, and the
+Tauri prerequisites for your platform.
+
+```bash
+npm install              # frontend dependencies
+npm run tauri dev        # Vite on http://localhost:1420 + the Tauri window with hot reload
+
+npm run typecheck        # tsc --noEmit
+npm run test:rust        # cargo test --manifest-path src-tauri/Cargo.toml
+npm run build            # typecheck + production frontend bundle
+npm run tauri build      # release exe + NSIS installer under src-tauri/target/release/bundle
+```
+
+The Rust test suite (7 tests) covers:
+
+- migrate → validate → export → repair → backup/restore round trip on a synthetic pack,
+- validator findings: corrupt PNG, invalid JSON, stray root files, incomplete and mismatched panorama,
+- repair: panorama removal, legacy folders, unicode font pages, backup ZIP contents, restored state,
+- GUI checker classification (OK / MISMATCH / BROKEN / CUSTOM) against real reference entries,
+- inspector, template creator, pack diff, texture listing/loading and resize protection,
+- model JSON validate / remap / batch remap with backup and broken-file accounting,
+- `real_pack_migration_matches_python_baseline` — migrates the real 1.12 pack and checks the exact part counts against a
+  fresh run of the original Python migration, determinism, spot-check destinations and a zero-error validation pass.
+
+### Project structure
+
+```
+src/                      React frontend
+  api.ts                  typed invoke wrappers + native dialog helpers
+  store.tsx               studio context: config, pack, summary, validation, log, confirm, toast
+  components/             Icon, Modal, LogPanel, Stepper, Overlays (confirm, toast, welcome)
+  pages/                  Dashboard, Workflow, Tools, Validate, Textures, Models, Inspector,
+                          GuiTools (checker + slicer), Repair, Backups, Template, Guide, About
+  styles.css              theme tokens (dark/light) + all styling
+src-tauri/
+  src/lib.rs              module list and Tauri command registration
+  src/main.rs             entry point
+  src/commands.rs         #[tauri::command] wrappers exposed to the frontend
+  src/migrate.rs          migration engine (candidate paths, rename maps, report, ZIP)
+  src/validate.rs         validator
+  src/repair.rs           backup + one-click repair
+  src/export.rs           clean ZIP export
+  src/backup.rs           backup listing and restore-to-new-folder
+  src/diff.rs             asset diff between packs
+  src/inspect.rs          pack inspector scan
+  src/gui.rs              GUI checker
+  src/model.rs            model JSON validation, remap, batch remap
+  src/texture.rs          texture listing/loading, nearest-neighbour resize
+  src/template.rs         template pack creator
+  src/blockbench.rs       Blockbench detection/launch, open file/folder/URL
+  src/pngutil.rs          PNG header dims, full decode verify, RGBA8 decode/encode, resize
+  src/ziputil.rs          zip directory / extract / list entries
+  src/config.rs           shared config file
+  src/data.rs             embedded reference data (rename maps, target paths, GUI sizes)
+  src/tests.rs            Rust test suite
+  data/                   rename_maps.json, target_26_3_paths.json, gui_reference_sizes.json
+docs/screenshots/         screenshots used in this README
+```
+
+The reference JSON files under `src-tauri/data/` are the shared source of truth with the original Python studio
+(`RebellPack/tools/`), so the two implementations cannot drift apart.
+
+## Design notes
+
+- **Safety first.** Repair, auto-fix, batch remap and restore never overwrite existing work: they create a timestamped
+  backup ZIP or write to a new sibling folder, and the UI asks for confirmation before any destructive step.
+- **No hidden state.** The studio only changes files inside the pack you selected, its sibling output folders, and its
+  own config file.
+- **Offline and self-contained.** Reference data is compiled into the executable; no network calls are made.
+- **PNG handling** is done in Rust with the `png` crate: IHDR header reads for fast dimension listing, full decode for
+  validation, RGBA normalisation for resizing, and round-trip encoding for GUI tiles.
+- **ZIP handling** uses forward-slash entries on every platform.
+
+## Limitations and roadmap
+
+- Windows x64 build is the tested target. The code is cross-platform (Linux/macOS branches exist for shell integration
+  and config paths) but has not been built or tested on those platforms yet.
+- Release binaries are unsigned.
+- There is no auto-update check yet; watch Releases for new versions.
+- The studio targets modern Minecraft resource pack layouts (formats 97–104, i.e. 26.x) and the 1.12 legacy layout that
+  the rename maps cover.
+
+## Credits and licence
+
+Built by [RebellCraft](https://github.com/agalitsas) for maintaining the RebellCraft network resource pack. Uses
+[Tauri](https://tauri.app), [React](https://react.dev), [Vite](https://vite.dev) and the Rust crates `zip`, `png`,
+`serde`, `walkdir`, `chrono` and `base64`.
+
+Licensed under the [MIT License](LICENSE).
+
+Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. "Minecraft" is a trademark
+of Mojang Synergies AB.

@@ -1,0 +1,379 @@
+//! Rust-side verification of the ported tools. Run with `cargo test --manifest-path src-tauri/Cargo.toml`.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::pngutil;
+use crate::{backup, data, diff, export, fsutil, gui, inspect, migrate, model, repair, template, texture, validate, ziputil};
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("rebellpack_test_{}_{}", name, std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn p(path: &Path) -> String {
+    path.to_string_lossy().to_string()
+}
+
+fn write_solid_png(path: &Path, w: u32, h: u32, color: [u8; 4]) {
+    let rgba: Vec<u8> = color.iter().copied().cycle().take((w * h * 4) as usize).collect();
+    pngutil::write_rgba_png(path, w, h, &rgba).unwrap();
+}
+
+#[test]
+fn migrate_validate_export_repair_roundtrip() {
+    // Mirrors tools/selftest.py
+    let tmp = scratch("roundtrip");
+    let src = tmp.join("legacy");
+    fs::create_dir_all(src.join("assets/minecraft/textures/blocks")).unwrap();
+    fs::create_dir_all(src.join("assets/minecraft/textures/items")).unwrap();
+    write_solid_png(&src.join("assets/minecraft/textures/blocks/planks_oak.png"), 16, 16, [255, 0, 0, 255]);
+    write_solid_png(&src.join("assets/minecraft/textures/items/apple_golden.png"), 16, 16, [255, 0, 0, 255]);
+    write_solid_png(&src.join("pack.png"), 64, 64, [255, 0, 0, 255]);
+    fs::write(
+        src.join("pack.mcmeta"),
+        r#"{"pack": {"pack_format": 3, "description": "selftest"}}"#,
+    )
+    .unwrap();
+
+    let out = tmp.join("modern");
+    let mig = migrate::migrate_pack(&p(&src), Some(p(&out))).unwrap();
+    assert!(mig.stats.mapped >= 2, "stats: {:?}", mig.stats);
+    assert!(out.join("assets/minecraft/textures/block/oak_planks.png").is_file());
+    assert!(out.join("assets/minecraft/textures/item/golden_apple.png").is_file());
+    assert!(Path::new(&mig.zip_path).is_file());
+    assert!(Path::new(&mig.report_path).is_file());
+    let meta_after = fs::read_to_string(out.join("pack.mcmeta")).unwrap();
+    assert!(meta_after.contains("min_format"), "{meta_after}");
+    assert!(meta_after.contains("selftest"), "description should be preserved: {meta_after}");
+
+    let v = validate::validate_pack(&p(&out)).unwrap();
+    assert_eq!(v.errors, 0, "issues: {:#?}", v.issues);
+    assert!(v.summary.starts_with("SUMMARY: 0 errors"), "{}", v.summary);
+
+    let ez = export::export_pack(&p(&out)).unwrap();
+    assert!(Path::new(&ez.zip_path).is_file());
+    let names = ziputil::zip_names(Path::new(&ez.zip_path)).unwrap();
+    assert!(names.contains(&"pack.mcmeta".to_string()));
+    assert!(!names.iter().any(|n| n.contains('\\')), "zip entries must use forward slashes: {names:?}");
+
+    fs::create_dir_all(out.join("assets/minecraft/models/block")).unwrap();
+    fs::write(out.join("assets/minecraft/models/block/oak.json"), "{}").unwrap();
+    let rep = repair::repair_pack(&p(&out)).unwrap();
+    assert!(rep.removed.iter().any(|r| r.contains("models")), "{:?}", rep.removed);
+    let backup_path = rep.backup_path.clone().unwrap();
+    assert!(Path::new(&backup_path).is_file());
+    assert!(!out.join("assets/minecraft/models").exists());
+
+    // Backup list + restore to a new folder
+    let list = backup::list_backups(&p(&out)).unwrap();
+    assert_eq!(list.len(), 1, "{list:?}");
+    let restored = backup::restore_backup(&list[0].path, &p(&out)).unwrap();
+    assert!(Path::new(&restored).join("pack.mcmeta").is_file());
+    assert!(Path::new(&restored).join("assets/minecraft/models").is_dir(), "restore brings the pre-repair state back");
+    assert_eq!(model::remap_ref("minecraft:blocks/planks_oak"), "minecraft:block/oak_planks");
+    assert_eq!(model::remap_ref("blocks/stone_andesite_smooth"), "block/polished_andesite");
+    assert_eq!(model::remap_ref("#layer0"), "#layer0");
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn validator_reports_bad_png_json_root_and_panorama() {
+    let tmp = scratch("validate");
+    let pack = tmp.join("bad");
+    let bg = pack.join("assets/minecraft/textures/gui/title/background");
+    fs::create_dir_all(&bg).unwrap();
+    fs::write(pack.join("pack.mcmeta"), r#"{"pack": {"min_format": 97, "max_format": 104}}"#).unwrap();
+    fs::write(pack.join("stray.txt"), "x").unwrap();
+    fs::write(pack.join("assets/broken.png"), b"not a png").unwrap();
+    fs::write(pack.join("assets/bad.json"), "{ not json").unwrap();
+    write_solid_png(&bg.join("panorama_0.png"), 16, 16, [1, 2, 3, 255]);
+    write_solid_png(&bg.join("panorama_1.png"), 16, 16, [1, 2, 3, 255]);
+    write_solid_png(&bg.join("panorama_2.png"), 32, 32, [1, 2, 3, 255]);
+
+    let v = validate::validate_pack(&p(&pack)).unwrap();
+    assert_eq!(v.bad_pngs, 1, "{:#?}", v.issues);
+    assert_eq!(v.bad_json, 1);
+    assert!(
+        v.issues.iter().any(|i| i.message.contains("panorama is incomplete (3 of 6 sides)")),
+        "{:#?}",
+        v.issues
+    );
+    assert!(v.issues.iter().any(|i| i.message.contains("unexpected files in pack root")));
+    // errors = 1 bad PNG + 1 bad JSON + 1 panorama; warnings = 1 root warning
+    assert_eq!(v.errors, 3, "{}", v.summary);
+    assert_eq!(v.warnings, 1, "{}", v.summary);
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn repair_removes_mismatched_panorama_font_pages_and_keeps_a_backup() {
+    let tmp = scratch("repair");
+    let pack = tmp.join("p");
+    let bg = pack.join("assets/minecraft/textures/gui/title/background");
+    let font = pack.join("assets/minecraft/textures/font");
+    fs::create_dir_all(&bg).unwrap();
+    fs::create_dir_all(&font).unwrap();
+    fs::create_dir_all(pack.join("assets/minecraft/blockstates")).unwrap();
+    fs::write(pack.join("assets/minecraft/blockstates/oak.json"), "{}").unwrap();
+    for i in 0..6 {
+        let size = if i == 4 { 32 } else { 16 };
+        write_solid_png(&bg.join(format!("panorama_{i}.png")), size, size, [9, 9, 9, 255]);
+    }
+    write_solid_png(&font.join("unicode_page_00.png"), 16, 16, [9, 9, 9, 255]);
+    write_solid_png(&font.join("default.png"), 16, 16, [9, 9, 9, 255]);
+    fs::write(pack.join("pack.mcmeta"), r#"{"pack": {"min_format": 97, "max_format": 104}}"#).unwrap();
+
+    // Before repair the validator must flag the size mismatch.
+    let before = validate::validate_pack(&p(&pack)).unwrap();
+    assert!(
+        before.issues.iter().any(|i| i.message.contains("panorama sides mismatch")),
+        "{:#?}",
+        before.issues
+    );
+
+    let res = repair::repair_pack(&p(&pack)).unwrap();
+    assert!(res.backup_path.is_some());
+    assert!(Path::new(res.backup_path.as_ref().unwrap()).is_file());
+    assert_eq!(res.removed.len(), 6 + 1 + 1, "{:?}", res.removed);
+    for i in 0..6 {
+        assert!(!bg.join(format!("panorama_{i}.png")).exists());
+    }
+    assert!(!font.join("unicode_page_00.png").exists());
+    assert!(font.join("default.png").exists());
+    assert!(!pack.join("assets/minecraft/blockstates").exists());
+
+    let after = validate::validate_pack(&p(&pack)).unwrap();
+    assert_eq!(after.errors, 0, "{:#?}", after.issues);
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn gui_checker_classifies_ok_mismatch_custom_broken() {
+    let tmp = scratch("gui");
+    let pack = tmp.join("pack");
+    let gui = pack.join("assets/minecraft/textures/gui");
+    fs::create_dir_all(&gui).unwrap();
+    // Use three real entries from the bundled reference table.
+    let mut refs: Vec<(String, [u32; 2])> = data::gui_reference()
+        .iter()
+        .map(|(k, v)| (k.clone(), *v))
+        .collect();
+    refs.sort_by(|a, b| a.0.cmp(&b.0));
+    assert!(refs.len() >= 3, "gui reference table is embedded");
+    let (ok_rel, ok_dims) = refs[0].clone();
+    let (mismatch_rel, _) = refs[1].clone();
+    let (broken_rel, _) = refs[2].clone();
+
+    write_solid_png(&pack.join(&ok_rel), ok_dims[0], ok_dims[1], [1, 1, 1, 255]);
+    write_solid_png(&pack.join(&mismatch_rel), 7, 7, [1, 1, 1, 255]);
+    std::fs::create_dir_all(pack.join(&broken_rel).parent().unwrap()).unwrap();
+    fs::write(pack.join(&broken_rel), b"oops").unwrap();
+    write_solid_png(&gui.join("my_custom_panel.png"), 20, 20, [1, 1, 1, 255]);
+
+    let report = gui::gui_check(&p(&pack)).unwrap();
+    assert!(report.has_gui);
+    let status = |rel: &str| {
+        report
+            .rows
+            .iter()
+            .find(|r| r.rel == rel)
+            .map(|r| r.status.clone())
+    };
+    assert_eq!(status(&ok_rel).as_deref(), Some("OK"), "{:#?}", report.rows);
+    assert_eq!(status(&mismatch_rel).as_deref(), Some("MISMATCH"));
+    assert_eq!(status(&broken_rel).as_deref(), Some("BROKEN"));
+    assert_eq!(status("assets/minecraft/textures/gui/my_custom_panel.png").as_deref(), Some("CUSTOM"));
+    assert_eq!(report.ok, 1);
+    assert_eq!(report.mismatch, 1);
+    assert_eq!(report.broken, 1);
+    assert_eq!(report.custom, 1);
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn inspector_template_diff_and_resize_work() {
+    let tmp = scratch("misc");
+
+    // Template pack
+    let tpl = template::create_template_pack(&p(&tmp), "Demo", 64).unwrap();
+    assert!(Path::new(&tpl).join("pack.mcmeta").is_file());
+    assert!(Path::new(&tpl).join("assets/minecraft/textures/block").is_dir());
+    assert!(tpl.ends_with("Demo_64x"));
+
+    // Add content for inspector / diff / resize
+    let pack = Path::new(&tpl);
+    write_solid_png(&pack.join("assets/minecraft/textures/block/stone.png"), 16, 16, [5, 5, 5, 255]);
+    write_solid_png(&pack.join("assets/minecraft/textures/gui/hud.png"), 16, 16, [5, 5, 5, 255]);
+    write_solid_png(&pack.join("pack.png"), 16, 16, [5, 5, 5, 255]);
+    fs::create_dir_all(pack.join("assets/minecraft/models/block")).unwrap();
+    fs::write(
+        pack.join("assets/minecraft/models/block/stone.json"),
+        r#"{"textures": {"all": "blocks/stone"}, "elements": []}"#,
+    )
+    .unwrap();
+    fs::write(
+        pack.join("assets/minecraft/textures/block/stone.png.mcmeta"),
+        r#"{"animation": {"frametime": 3}}"#,
+    )
+    .unwrap();
+
+    let rows = inspect::scan_pack(&p(pack)).unwrap();
+    let find = |rel: &str| rows.iter().find(|r| r.rel == rel).cloned().unwrap();
+    assert_eq!(find("assets/minecraft/textures/block/stone.png").dims, "16x16");
+    assert_eq!(find("assets/minecraft/textures/block/stone.png.mcmeta").info, "animated, frametime=3");
+    assert_eq!(find("assets/minecraft/models/block/stone.json").info, "0 elements");
+    assert_eq!(find("assets/minecraft/models/block/stone.json").kind, "json");
+
+    // Diff against a copy with one extra file
+    let other = tmp.join("other");
+    fs::create_dir_all(other.join("assets/minecraft/textures/block")).unwrap();
+    fs::write(other.join("pack.mcmeta"), "{}").unwrap();
+    write_solid_png(&other.join("assets/minecraft/textures/block/dirt.png"), 16, 16, [1, 1, 1, 255]);
+    let d = diff::diff_packs(&p(&other), &p(pack)).unwrap();
+    assert!(d.added.iter().any(|r| r.contains("stone.png")));
+    assert!(d.removed.iter().any(|r| r.contains("dirt.png")));
+    assert_eq!(d.added_count as usize, d.added.len());
+
+    // Resize all: stone resized, GUI and pack.png protected
+    let rz = texture::resize_all_pack(&p(pack), 16, 32).unwrap();
+    assert_eq!(rz.resized, 1, "{rz:?}");
+    assert_eq!(rz.protected_count, 2, "{rz:?}");
+    let out = Path::new(&rz.out_dir);
+    assert_eq!(pngutil::file_dims(&out.join("assets/minecraft/textures/block/stone.png")).unwrap(), (32, 32));
+    assert_eq!(pngutil::file_dims(&out.join("assets/minecraft/textures/gui/hud.png")).unwrap(), (16, 16));
+    assert!(!out.join("assets/minecraft/models/block/stone.json").exists() || out.join("assets/minecraft/models/block/stone.json").is_file());
+
+    // Resize selected
+    let dst = texture::resize_selected(&p(pack), "assets/minecraft/textures/block/stone.png", 16, 8).unwrap();
+    assert_eq!(pngutil::file_dims(Path::new(&dst)).unwrap(), (8, 8));
+
+    // Load texture returns a PNG payload
+    let tex = texture::load_texture(&p(&pack.join("assets/minecraft/textures/block/stone.png"))).unwrap();
+    assert_eq!((tex.width, tex.height), (16, 16));
+    assert!(tex.b64.starts_with("iVBORw0KGgo"), "PNG base64 signature expected");
+    let listed = texture::list_textures(&p(pack)).unwrap();
+    assert!(listed.iter().any(|t| t.rel == "pack.png" && t.width == Some(16)));
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn model_remap_and_json_editing() {
+    let tmp = scratch("models");
+    let models = tmp.join("models");
+    fs::create_dir_all(models.join("block")).unwrap();
+    let f = models.join("block/oak.json");
+    fs::write(
+        &f,
+        r##"{"parent": "block/cube_all", "textures": {"all": "minecraft:blocks/planks_oak", "top": "#all", "side": "items/apple_golden"}}"##,
+    )
+    .unwrap();
+    fs::write(models.join("block/broken.json"), "{ nope").unwrap();
+
+    let text = model::read_text(&p(&f)).unwrap();
+    let check = model::validate_json(&text);
+    assert!(check.ok, "{check:?}");
+    let bad = model::validate_json("{ nope");
+    assert!(!bad.ok);
+    assert!(bad.error.is_some());
+
+    let remap = model::remap_json_text(&text).unwrap();
+    assert_eq!(remap.changes, 2, "{}", remap.content);
+    assert!(remap.content.contains("minecraft:block/oak_planks"));
+    assert!(remap.content.contains("item/golden_apple"));
+    assert!(remap.content.contains("#all"), "texture variables must stay untouched");
+
+    let all = model::remap_all_models(&p(&models)).unwrap();
+    assert_eq!(all.changed, 1, "{all:?}");
+    assert_eq!(all.failed, 1, "{all:?}");
+    assert!(Path::new(&all.backup).is_file());
+    let after = fs::read_to_string(&f).unwrap();
+    assert!(after.contains("minecraft:block/oak_planks"));
+    let names = ziputil::zip_names(Path::new(&all.backup)).unwrap();
+    assert!(names.contains(&"block/oak.json".to_string()));
+
+    let listed = model::list_models(&p(&models)).unwrap();
+    assert_eq!(listed, vec!["block/broken.json".to_string(), "block/oak.json".to_string()]);
+
+    model::write_text(&p(&f), r#"{"a":1}"#, true).unwrap();
+    assert_eq!(fs::read_to_string(&f).unwrap(), "{\n  \"a\": 1\n}\n");
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+/// Runs the real 1.12 pack through the Rust migration and checks it against a fresh run of
+/// tools/migrate_pack.py on the same rename/target data: source 1679, copied 1255, mapped 1104,
+/// unmapped 151, skipped 424. Python's tie-breaks depend on set iteration order (its collision
+/// count and the destination of ambiguous files vary run to run); the Rust port is deterministic —
+/// it prefers a candidate derived directly from the legacy path, then lexicographic order.
+#[test]
+fn real_pack_migration_matches_python_baseline() {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("RebellPack");
+    let src = base.join("RebellPack_1.12");
+    if !src.is_dir() {
+        eprintln!("skipping real-pack test: {} not present", src.display());
+        return;
+    }
+    let tmp = scratch("realpack");
+    let out = tmp.join("out");
+    let res = migrate::migrate_pack(&p(&src), Some(p(&out))).unwrap();
+    eprintln!("real stats: {:?}", res.stats);
+    assert_eq!(res.stats.source, 1679);
+    assert_eq!(res.stats.copied, 1255);
+    assert_eq!(res.stats.mapped, 1104);
+    assert_eq!(res.stats.unmapped, 151);
+    assert_eq!(res.stats.skipped, 424);
+    assert_eq!(res.unresolved.len(), 151);
+    assert_eq!(res.stats.copied - res.stats.collisions, 1229, "unique files written to the migrated pack");
+
+    for rel in [
+        "pack.mcmeta",
+        "pack.png",
+        "assets/minecraft/textures/block/anvil.png",
+        "assets/minecraft/textures/block/chipped_anvil_top.png",
+        "assets/minecraft/textures/block/dark_oak_planks.png",
+        "assets/minecraft/textures/block/redstone_torch.png",
+        "assets/minecraft/textures/block/brewing_stand.png",
+        "assets/minecraft/textures/item/golden_apple.png",
+        "assets/minecraft/textures/entity/cow/cow_temperate.png",
+        "assets/minecraft/textures/entity/cat/cat_red.png",
+        "assets/minecraft/textures/entity/rabbit/rabbit_brown.png",
+    ] {
+        assert!(out.join(rel).is_file(), "expected migrated file {rel}");
+    }
+
+    // Determinism: a second run produces the identical file set and stats.
+    let out2 = tmp.join("out2");
+    let res2 = migrate::migrate_pack(&p(&src), Some(p(&out2))).unwrap();
+    let ours: BTreeSet<String> = fsutil::walk_files(&out)
+        .iter()
+        .map(|f| fsutil::rel_forward(&out, f))
+        .collect();
+    let ours2: BTreeSet<String> = fsutil::walk_files(&out2)
+        .iter()
+        .map(|f| fsutil::rel_forward(&out2, f))
+        .collect();
+    assert_eq!(ours, ours2);
+    assert_eq!(res2.stats.collisions, res.stats.collisions);
+
+    // The migrated pack validates cleanly.
+    let v = validate::validate_pack(&p(&out)).unwrap();
+    let errs: Vec<&str> = v
+        .issues
+        .iter()
+        .filter(|i| i.level == "error")
+        .take(10)
+        .map(|i| i.message.as_str())
+        .collect();
+    assert_eq!(v.errors, 0, "errors: {errs:#?}");
+
+    let _ = fs::remove_dir_all(&tmp);
+}

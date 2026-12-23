@@ -1,0 +1,53 @@
+# Changelog
+
+All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
+
+## [2.0.0] — 2026-12-23
+
+First public release: the Tauri v2 / Rust rewrite of the original Python/Tkinter studio, with every tool from the
+Python version available in one window. See `docs/release-notes-v2.0.0.md` for the release announcement.
+
+### Added
+
+- **Tauri v2 desktop shell** (Windows x64 installer + portable ZIP) with React 19 + TypeScript + Vite frontend and a
+  Rust backend.
+- **Dashboard** — pack summary cards (files, PNG textures, pack size, errors, warnings), pack health bars, a five-step
+  workflow stepper and an activity log.
+- **Workflow** — one-window guided actions: migrate a legacy pack, validate, auto-fix + validate, export a clean ZIP,
+  with a mono console and migration statistics.
+- **Migrate Pack** — portable 1.12 → 26.x migration with folder reorganisation, rename maps, cross-folder moves,
+  unresolved-file report and a clean ZIP of the result.
+- **Pack Validator** — `pack.mcmeta` checks, full PNG decoding, JSON/`.mcmeta` parsing, path naming, pack-root
+  cleanliness, panorama cubemap consistency, filterable issue list.
+- **Diff & Repair** — asset diff between two pack versions, one-click repair (mismatched panorama sides, legacy
+  `models/` and `blockstates/` folders, obsolete unicode font pages) with automatic backup ZIP, and Blockbench
+  detection + launch.
+- **Texture Browser** — every PNG in the pack with thumbnails, dimensions, search, pixel-crisp preview, and
+  nearest-neighbour resize of one texture or the whole pack (GUI sheets, font pages and `pack.png` are protected and
+  copied unchanged).
+- **Model JSON Editor** — edit model JSON with live validation, remap legacy texture paths in the open file, or
+  backup + remap every model in a folder.
+- **Pack Inspector** — searchable table of every file with type, size, PNG dimensions and JSON / animation /
+  properties metadata; double-click opens the file.
+- **GUI Tools** — GUI Checker (compare GUI sheet sizes with vanilla 26.4.1 reference sizes: OK / MISMATCH / BROKEN /
+  CUSTOM) and GUI Sheet Slicer (preview with grid overlay, slice into `rNN_cNN.png` tiles).
+- **Backup Manager** — list the backup ZIPs next to the pack and restore one into a new folder (the current pack is
+  never overwritten).
+- **Template Pack Creator** — generate a starter pack at 16, 32, 64, 128 or 256 px with the 26.x `pack.mcmeta` and
+  texture folders ready.
+- **Dark and light themes**, persisted with the last selected pack in `%APPDATA%/RebellPackStudio/config.json` — the
+  same file the Python studio used, so settings carry over.
+- **Rust test suite** (`cargo test`, 7 tests) including a real-pack migration check against the Python baseline and a
+  full round-trip on a synthetic pack.
+
+### Changed
+
+- Pack migration is deterministic: when several modern paths fit equally well, the candidate derived directly from the
+  legacy path (folder reorg, rename map, mob-prefixed entity name) wins, then lexicographic order. The Python tool
+  picked among tied candidates in Python `set` order, so its collision count and some destinations varied run to run.
+- ZIP entries are always written with forward slashes (the Python `zipfile.write` on Windows produced backslashes for
+  migrated packs).
+- Reference data (`rename_maps.json`, `target_26_3_paths.json`, `gui_reference_sizes.json`) is embedded into the
+  binary at compile time, so the app has no runtime data folder to lose.
+
+[2.0.0]: https://github.com/agalitsas/RebellPack-Studio/releases/tag/v2.0.0
