@@ -2,6 +2,14 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [3.0.0-beta.3] — 2026-12-23 — BETA
+
+### Deploy finds portable launchers
+
+- Launcher detection now also looks at drive roots for portable installs — `D:\PrismLauncher`, `E:\PrismLauncher`,
+  `<drive>:\MultiMC` — in addition to the `%APPDATA%` locations. On the maintainer's machine this lists all 13
+  `E:\PrismLauncher\instances\*` (26.4.1, 26.3, 1.12.2, modpacks …) with their `minecraft\resourcepacks` folders.
+
 ## [3.0.0-beta.2] — 2026-12-23 — BETA
 
 ### Fixes from the first UI-level pass on the beta
@@ -224,3 +232,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [2.3.0]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.3.0
 [3.0.0-beta.1]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.1
 [3.0.0-beta.2]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.2
+[3.0.0-beta.3]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.3

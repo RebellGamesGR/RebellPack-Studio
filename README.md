@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v3.0.0--beta.2-orange" alt="Release"></a>
+  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v3.0.0--beta.3-orange" alt="Release"></a>
   <a href="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml"><img src="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-3ecf8e" alt="Platform">
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB" alt="Tauri 2">
@@ -47,13 +47,13 @@ the studio works on whatever pack the user selects.
 
 Grab the latest build from the [**Releases**](https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest) page.
 
-> **v3.0.0-beta.2 (pre-release)** — the editing update described below. Pre-releases are not offered by the in-app
+> **v3.0.0-beta.3 (pre-release)** — the editing update described below. Pre-releases are not offered by the in-app
 > updater; stable installs stay on the latest stable release (v2.3.0) until v3 is promoted.
 
 | Asset | What it is |
 | --- | --- |
-| `RebellPack-Studio-3.0.0-beta.2-x64-setup.exe` | Windows installer (per-user, no admin prompt needed) — **use this one for automatic updates** |
-| `RebellPack-Studio-3.0.0-beta.2-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe` (no automatic updates) |
+| `RebellPack-Studio-3.0.0-beta.3-x64-setup.exe` | Windows installer (per-user, no admin prompt needed) — **use this one for automatic updates** |
+| `RebellPack-Studio-3.0.0-beta.3-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe` (no automatic updates) |
 
 Requirements: Windows 10/11 x64. The Microsoft Edge WebView2 runtime is required; it is preinstalled on Windows 11 and
 current Windows 10. No other dependencies — the app has no runtime data files and only contacts the internet to check
@@ -111,7 +111,7 @@ settings are untouched, and the automatic check can be switched off in About.
   preview, and rename-a-texture with automatic JSON reference updates. Every write takes a backup ZIP first.
 - **Vanilla Library**: downloads the official 26.4.1 client jar from Mojang, lets you browse all 11,785
   `assets/minecraft` paths, preview them and override any of them in your pack (with `.mcmeta` sidecars).
-- **Deploy**: detects vanilla, Prism, Modrinth, MultiMC, GDLauncher and CurseForge instances and installs the exported
+- **Deploy**: detects vanilla, Prism (incl. portable installs on any drive), Modrinth, MultiMC, GDLauncher and CurseForge instances and installs the exported
   ZIP into the chosen `resourcepacks` folder. Edit `pack.mcmeta` and set the `pack.png` icon (128×128) in the same place.
 - **Drag & drop** a pack folder or a ZIP onto the window; **undo** (Ctrl+Z) in the Model JSON editor.
 - **Dark and light themes**, activity log, and confirmation dialogs on every destructive action.

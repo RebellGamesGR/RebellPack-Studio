@@ -66,6 +66,20 @@ fn add_instances(out: &mut Vec<LauncherTarget>, id: &str, kind: &str, base: &Pat
     }
 }
 
+/// Portable launcher installs (e.g. `E:\PrismLauncher`) live at a drive root instead of %APPDATA%.
+fn drive_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if cfg!(windows) {
+        for letter in b'C'..=b'Z' {
+            let p = PathBuf::from(format!("{}:\\", letter as char));
+            if p.is_dir() {
+                roots.push(p);
+            }
+        }
+    }
+    roots
+}
+
 /// Detect common launchers and their `resourcepacks` folders across platforms.
 pub fn detect_launchers() -> Vec<LauncherTarget> {
     let mut out: Vec<LauncherTarget> = Vec::new();
@@ -124,6 +138,23 @@ pub fn detect_launchers() -> Vec<LauncherTarget> {
                 "",
             );
         }
+    }
+    // Portable installs: an unpacked PrismLauncher / MultiMC sitting at a drive root (D:\PrismLauncher, E:\PrismLauncher ...).
+    for root in drive_roots() {
+        add_instances(
+            &mut out,
+            "prism",
+            "Prism",
+            &root.join("PrismLauncher").join("instances"),
+            "minecraft",
+        );
+        add_instances(
+            &mut out,
+            "multimc",
+            "MultiMC",
+            &root.join("MultiMC").join("instances"),
+            ".minecraft",
+        );
     }
     // dedupe by resourcepacks path
     let mut seen = std::collections::HashSet::new();
