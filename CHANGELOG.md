@@ -2,6 +2,17 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [3.0.0-beta.5] — 2026-12-23 — BETA
+
+### Export refuses an un-migrated pre-1.13 pack
+
+- The owner exported a 1.12 backup folder straight to a ZIP and loaded it in 26.4.1 → 113 log warnings (missing
+  textures/models) because that pack was never migrated (`pack_format: 4`, `textures/blocks/planks_oak.png`).
+- `export_pack` now checks `is_legacy_pack` (pack_format ≤ 4, or an old `textures/blocks` / `textures/items` folder)
+  and returns: "This looks like a pre-1.13 (1.12) pack that has not been migrated — 26.x would show missing textures
+  and models. Run Workflow → Migrate first, then export the migrated folder." Applies to Export everywhere and to
+  Deploy's Export & install. Unit-tested with old-layout and pack_format-4 packs; migrated packs export unchanged.
+
 ## [3.0.0-beta.4] — 2026-12-23 — BETA
 
 ### Deploy: pick any folder yourself ("Locate folder…")
@@ -245,3 +256,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [3.0.0-beta.2]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.2
 [3.0.0-beta.3]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.3
 [3.0.0-beta.4]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.4
+[3.0.0-beta.5]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v3.0.0-beta.5

@@ -560,6 +560,17 @@ fn v3_hygiene_animation_packmeta_preview_and_deploy() {
     fs::create_dir_all(&plain).unwrap();
     assert_eq!(launchers::resolve_resourcepacks(&p(&plain)), p(&plain.join("resourcepacks")));
     assert_eq!(launchers::resolve_resourcepacks("  "), "");
+    // exporting an un-migrated 1.12-era pack is refused with a pointer to Workflow
+    let legacy = tmp.join("legacy112");
+    fs::create_dir_all(legacy.join("assets/minecraft/textures/blocks")).unwrap();
+    fs::write(legacy.join("pack.mcmeta"), r#"{"pack":{"pack_format":4,"description":"1.12"}}"#).unwrap();
+    let err = export::export_pack(&p(&legacy)).unwrap_err();
+    assert!(err.contains("Migrate"), "unexpected legacy export error: {err}");
+    let legacy_fmt = tmp.join("legacyfmt");
+    fs::create_dir_all(&legacy_fmt).unwrap();
+    fs::write(legacy_fmt.join("pack.mcmeta"), r#"{"pack":{"pack_format":4,"description":"x"}}"#).unwrap();
+    assert!(export::export_pack(&p(&legacy_fmt)).is_err());
+    assert!(!export::is_legacy_pack(&pack));
     let unpacked = launchers::unpack_zip(&p(&zip_src)).unwrap();
     assert!(Path::new(&unpacked).join("pack.mcmeta").is_file());
     assert!(launchers::deploy_pack(&p(&rp), &p(&tmp.join("nope.zip"))).is_err());
