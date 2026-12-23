@@ -1,12 +1,15 @@
-//! Shared reference data ported from the Python tools (rename maps, target paths, GUI sizes).
-//! Embedded at compile time so the app is self-contained.
+//! Reference data embedded at compile time so the app is self-contained.
+//!
+//! Everything in here comes from vanilla Minecraft only — legacy rename maps, the vanilla
+//! 26.4 asset manifest that migration targets, and vanilla GUI reference sizes. No resource
+//! pack's own files are embedded: the studio works on whatever pack the user selects.
 
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 pub const RENAME_MAPS_JSON: &str = include_str!("../data/rename_maps.json");
-pub const TARGET_PATHS_JSON: &str = include_str!("../data/target_26_3_paths.json");
+pub const TARGET_PATHS_JSON: &str = include_str!("../data/vanilla_26_4_paths.json");
 pub const GUI_REFERENCE_JSON: &str = include_str!("../data/gui_reference_sizes.json");
 
 /// Raw JSON shape of rename_maps.json.
@@ -43,7 +46,8 @@ pub fn rename_maps() -> &'static RenameMaps {
     })
 }
 
-/// Every asset path that exists in the target (Minecraft 26.3) pack layout.
+/// Every file the vanilla 26.4 client ships under `assets/minecraft` (11,785 paths).
+/// Migration destinations must be in this set; nothing here belongs to any particular pack.
 pub fn target_paths() -> &'static HashSet<String> {
     static PATHS: OnceLock<HashSet<String>> = OnceLock::new();
     PATHS.get_or_init(|| {

@@ -333,7 +333,12 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
             continue;
         }
         let cands = candidate_paths(&rel, &base_to_paths);
-        let inscope: Vec<String> = cands.iter().filter(|c| tp.contains(*c)).cloned().collect();
+        // The pack's root metadata files are always valid destinations (rewritten/copied below).
+        let inscope: Vec<String> = cands
+            .iter()
+            .filter(|c| tp.contains(*c) || *c == "pack.mcmeta" || *c == "pack.png")
+            .cloned()
+            .collect();
 
         let chosen: String;
         if !inscope.is_empty() {

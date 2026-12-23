@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v2.2.0-5b8cff" alt="Release"></a>
+  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v2.3.0-5b8cff" alt="Release"></a>
   <a href="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml"><img src="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-3ecf8e" alt="Platform">
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB" alt="Tauri 2">
@@ -20,8 +20,10 @@
 
 RebellPack Studio started life as a Python/Tkinter collection of helper scripts for keeping a large custom resource pack
 alive through Minecraft's resource pack format changes. Version 2 is a ground-up rebuild as a single desktop
-application — **Tauri 2 + React + TypeScript** in the frontend, **Rust** for every file operation — with the original
-rename maps, target path tables and GUI reference sizes baked straight into the binary.
+application — **Tauri 2 + React + TypeScript** in the frontend, **Rust** for every file operation — with vanilla
+reference data baked straight into the binary: the 1.12 → modern rename maps, the official 26.4 client's asset
+manifest as the migration target table, and vanilla GUI texture sizes. Nothing from any resource pack is bundled —
+the studio works on whatever pack the user selects.
 
 ---
 
@@ -47,8 +49,8 @@ Grab the latest build from the [**Releases**](https://github.com/RebellGamesGR/R
 
 | Asset | What it is |
 | --- | --- |
-| `RebellPack-Studio-2.2.0-x64-setup.exe` | Windows installer (per-user, no admin prompt needed) — **use this one for automatic updates** |
-| `RebellPack-Studio-2.2.0-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe` (no automatic updates) |
+| `RebellPack-Studio-2.3.0-x64-setup.exe` | Windows installer (per-user, no admin prompt needed) — **use this one for automatic updates** |
+| `RebellPack-Studio-2.3.0-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe` (no automatic updates) |
 
 Requirements: Windows 10/11 x64. The Microsoft Edge WebView2 runtime is required; it is preinstalled on Windows 11 and
 current Windows 10. No other dependencies — the app has no runtime data files and only contacts the internet to check
@@ -279,9 +281,9 @@ src-tauri/
   src/pngutil.rs          PNG header dims, full decode verify, RGBA8 decode/encode, resize
   src/ziputil.rs          zip directory / extract / list entries
   src/config.rs           shared config file
-  src/data.rs             embedded reference data (rename maps, target paths, GUI sizes)
+  src/data.rs             embedded vanilla reference data (rename maps, asset manifest, GUI sizes)
   src/tests.rs            Rust test suite
-  data/                   rename_maps.json, target_26_3_paths.json, gui_reference_sizes.json
+  data/                   rename_maps.json, vanilla_26_4_paths.json, gui_reference_sizes.json — vanilla only, no pack files
 docs/screenshots/         screenshots used in this README
 docs/release-notes-v*.md  release bodies (also read by scripts/package_release.py)
 scripts/package_release.py  stages installer/portable ZIP/latest.json/release body from a build
@@ -291,7 +293,11 @@ packaging/portable-README.txt  README dropped into the portable ZIP ({{VERSION}}
 ```
 
 The reference JSON files under `src-tauri/data/` are the shared source of truth with the original Python studio
-(`RebellPack/tools/`), so the two implementations cannot drift apart.
+(`RebellPack/tools/`), so the two implementations cannot drift apart. They contain vanilla Minecraft data only:
+rename maps come from the 1.12 → modern vanilla renames, `vanilla_26_4_paths.json` is the list of every file inside
+Mojang's official 26.4 client jar under `assets/minecraft/` (11,785 entries), and `gui_reference_sizes.json` holds the
+pixel dimensions of the vanilla GUI textures. A test (`embedded_reference_data_is_vanilla_only`) fails the build if a
+pack-specific path ever sneaks back in.
 
 ## Design notes
 

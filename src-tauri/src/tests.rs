@@ -306,14 +306,39 @@ fn model_remap_and_json_editing() {
     let _ = fs::remove_dir_all(&tmp);
 }
 
+/// The embedded reference data must be vanilla-only: the studio ships no resource pack's own
+/// files. Migration targets are the vanilla 26.4 asset manifest, GUI reference keys are vanilla
+/// GUI textures.
+#[test]
+fn embedded_reference_data_is_vanilla_only() {
+    let paths = data::target_paths();
+    assert!(
+        paths.len() > 11_000,
+        "expected the full vanilla asset manifest, got {} paths",
+        paths.len()
+    );
+    for p in paths {
+        assert!(p.starts_with("assets/minecraft/"), "non vanilla-manifest path: {p}");
+        assert!(!p.contains("/optifine/"), "pack-specific path in the target table: {p}");
+        assert!(!p.contains("/custom/"), "pack-specific path in the target table: {p}");
+    }
+    let gui = data::gui_reference();
+    assert!(!gui.is_empty());
+    for key in gui.keys() {
+        assert!(key.starts_with("assets/minecraft/textures/gui/"), "unexpected GUI reference key: {key}");
+    }
+}
+
 /// Runs the real 1.12 pack through the Rust migration and checks it against a fresh run of
-/// tools/migrate_pack.py on the same rename/target data: source 1679, copied 1255, mapped 1136,
-/// unmapped 119, skipped 424. Python's tie-breaks depend on set iteration order (its collision
+/// tools/migrate_pack.py on the same rename/vanilla data: source 1679, copied 1255, mapped 1135,
+/// unmapped 120, skipped 424. Python's tie-breaks depend on set iteration order (its collision
 /// count and the destination of ambiguous files vary run to run); the Rust port is deterministic —
 /// it prefers a candidate derived directly from the legacy path, then lexicographic order.
 /// The map audit of 2026-12-23 (checked against the vanilla 26.4.1 client) moved 32 more files
 /// into place (dye names, armour → equipment textures, animated `.png.mcmeta` sidecars, entity
-/// renames) without adding any duplicate destinations: 26 groups before and after.
+/// renames) without adding any duplicate destinations: 26 groups before and after. The migration
+/// target table is the pure vanilla 26.4 asset manifest now, so a pack's own files (old GUI
+/// sheets, pack-specific folders) are reported as unresolved and kept on their original paths.
 #[test]
 fn real_pack_migration_matches_python_baseline() {
     let base = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -331,10 +356,10 @@ fn real_pack_migration_matches_python_baseline() {
     eprintln!("real stats: {:?}", res.stats);
     assert_eq!(res.stats.source, 1679);
     assert_eq!(res.stats.copied, 1255);
-    assert_eq!(res.stats.mapped, 1136);
-    assert_eq!(res.stats.unmapped, 119);
+    assert_eq!(res.stats.mapped, 1135);
+    assert_eq!(res.stats.unmapped, 120);
     assert_eq!(res.stats.skipped, 424);
-    assert_eq!(res.unresolved.len(), 119);
+    assert_eq!(res.unresolved.len(), 120);
     assert_eq!(res.stats.copied - res.stats.collisions, 1229, "unique files written to the migrated pack");
 
     for rel in [

@@ -2,6 +2,24 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [2.3.0] — 2026-12-23
+
+### No resource pack data ships with the studio any more
+
+- The migration target table was the migrated RebellCraft pack's own file listing: 914 of its 5,146 entries came from
+  that pack (897 `optifine/ctm` paths, custom GUI sprites such as `gui/sprites/friends/*`, `item/custom/redstone_torch.png`,
+  pack root files) and 7,553 real vanilla assets were missing. It is replaced by `vanilla_26_4_paths.json` — every file
+  inside Mojang's official 26.4 client jar under `assets/minecraft/` (11,785 paths, taken straight from the client jar).
+- `pack.mcmeta` and `pack.png` are recognised by the migration code itself instead of being target-table entries.
+  `gui_reference_sizes.json` (572 vanilla GUI texture dimensions, every one verified against the real client jar) and
+  `rename_maps.json` were already vanilla-only and are unchanged.
+- New test `embedded_reference_data_is_vanilla_only` fails if any target path is outside `assets/minecraft/`, contains
+  `/optifine/` or `/custom/`, or if a GUI reference key is not a vanilla GUI texture; the manifest must hold >11,000 paths.
+- Real 1.12 pack: mapped 1135, unresolved 120 (was 1136 / 119 against the pack-polluted table), collisions 26, unique
+  files 1229 — the same pack the zip contains; two legacy GUI sheets (`gui/demo_background.png`, `gui/icons.png`) that the
+  old table had wrongly whitelisted are now reported unresolved, and `texts/splashes.txt` maps through the real vanilla path.
+- The Python studio (`tools/migrate_pack.py`, `tools/vanilla_26_4_paths.json`) carries the same change.
+
 ## [2.2.0] — 2026-12-23
 
 ### Migration: rename-map audit against the vanilla 26.4.1 client
@@ -131,3 +149,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [2.1.1]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.1.1
 [2.1.2]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.1.2
 [2.2.0]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.2.0
+[2.3.0]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.3.0
