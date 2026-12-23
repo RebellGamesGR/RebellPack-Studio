@@ -31,6 +31,55 @@ const CROSS: &[(&str, &str)] = &[
         "assets/minecraft/textures/entity/pig/pig.png",
         "assets/minecraft/textures/entity/pig/pig_temperate.png",
     ),
+    // Armour: 1.12 `textures/models/armor/*_layer_1|2` became the 1.21.2+ equipment textures.
+    (
+        "assets/minecraft/textures/models/armor/chainmail_layer_1.png",
+        "assets/minecraft/textures/entity/equipment/humanoid/chainmail.png",
+    ),
+    (
+        "assets/minecraft/textures/models/armor/chainmail_layer_2.png",
+        "assets/minecraft/textures/entity/equipment/humanoid_leggings/chainmail.png",
+    ),
+    (
+        "assets/minecraft/textures/models/armor/diamond_layer_1.png",
+        "assets/minecraft/textures/entity/equipment/humanoid/diamond.png",
+    ),
+    (
+        "assets/minecraft/textures/models/armor/diamond_layer_2.png",
+        "assets/minecraft/textures/entity/equipment/humanoid_leggings/diamond.png",
+    ),
+    (
+        "assets/minecraft/textures/models/armor/gold_layer_1.png",
+        "assets/minecraft/textures/entity/equipment/humanoid/gold.png",
+    ),
+    (
+        "assets/minecraft/textures/models/armor/gold_layer_2.png",
+        "assets/minecraft/textures/entity/equipment/humanoid_leggings/gold.png",
+    ),
+    (
+        "assets/minecraft/textures/models/armor/iron_layer_1.png",
+        "assets/minecraft/textures/entity/equipment/humanoid/iron.png",
+    ),
+    (
+        "assets/minecraft/textures/models/armor/iron_layer_2.png",
+        "assets/minecraft/textures/entity/equipment/humanoid_leggings/iron.png",
+    ),
+    (
+        "assets/minecraft/textures/models/armor/leather_layer_1.png",
+        "assets/minecraft/textures/entity/equipment/humanoid/leather.png",
+    ),
+    (
+        "assets/minecraft/textures/models/armor/leather_layer_2.png",
+        "assets/minecraft/textures/entity/equipment/humanoid_leggings/leather.png",
+    ),
+    (
+        "assets/minecraft/textures/models/armor/leather_layer_1_overlay.png",
+        "assets/minecraft/textures/entity/equipment/humanoid/leather_overlay.png",
+    ),
+    (
+        "assets/minecraft/textures/models/armor/leather_layer_2_overlay.png",
+        "assets/minecraft/textures/entity/equipment/humanoid_leggings/leather_overlay.png",
+    ),
 ];
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -56,6 +105,11 @@ pub struct MigrateResult {
 
 /// Split a file name into (stem, ext). Leading dots are not extension separators (like os.path.splitext).
 fn split_ext(name: &str) -> (&str, &str) {
+    // Animated textures carry a double extension: `portal.png.mcmeta` maps by the same
+    // stem (`portal`) as the texture it belongs to, so treat `.png.mcmeta` as the extension.
+    if let Some(stem) = name.strip_suffix(".png.mcmeta") {
+        return (stem, ".png.mcmeta");
+    }
     match name.rfind('.') {
         Some(i) if i > 0 => (&name[..i], &name[i..]),
         _ => (name, ""),

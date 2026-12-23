@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v2.1.2-5b8cff" alt="Release"></a>
+  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v2.2.0-5b8cff" alt="Release"></a>
   <a href="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml"><img src="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-3ecf8e" alt="Platform">
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB" alt="Tauri 2">
@@ -47,8 +47,8 @@ Grab the latest build from the [**Releases**](https://github.com/RebellGamesGR/R
 
 | Asset | What it is |
 | --- | --- |
-| `RebellPack-Studio-2.1.2-x64-setup.exe` | Windows installer (per-user, no admin prompt needed) — **use this one for automatic updates** |
-| `RebellPack-Studio-2.1.2-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe` (no automatic updates) |
+| `RebellPack-Studio-2.2.0-x64-setup.exe` | Windows installer (per-user, no admin prompt needed) — **use this one for automatic updates** |
+| `RebellPack-Studio-2.2.0-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe` (no automatic updates) |
 
 Requirements: Windows 10/11 x64. The Microsoft Edge WebView2 runtime is required; it is preinstalled on Windows 11 and
 current Windows 10. No other dependencies — the app has no runtime data files and only contacts the internet to check
@@ -200,8 +200,24 @@ X.Y.Z:
    `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, runs `scripts/package_release.py` and creates
    the release with the installer, the portable ZIP, `latest.json`, `SHA256SUMS.txt` and the checksummed release body.
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the typecheck, frontend build and Rust tests on every push to
-`main` and on pull requests.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the typecheck, frontend build, Rust tests and a release
+build without bundling on Windows x64, Linux x64 (ubuntu-22.04) and macOS arm64, on every push to `main` and on pull
+requests.
+
+#### Windows code signing (optional)
+
+Release binaries are unsigned unless the repository has a code-signing certificate. To enable Authenticode signing,
+buy an OV/EV code-signing certificate as a `.pfx` and add two secrets:
+
+```bash
+base64 -w0 cert.pfx | gh secret set WINDOWS_CERTIFICATE_PFX_BASE64 --repo RebellGamesGR/RebellPack-Studio
+gh secret set WINDOWS_CERTIFICATE_PASSWORD --repo RebellGamesGR/RebellPack-Studio   # prompts for the value
+```
+
+The release workflow then runs `scripts/sign_windows.ps1` right after `tauri build`: it signs
+`target/release/rebellpack-studio.exe` and the NSIS installer with `signtool` (SHA-256, DigiCert RFC 3161 timestamp),
+then re-runs `tauri signer sign` on the installer because Authenticode changed the bytes the updater signature covers.
+Without those secrets the step prints a notice and changes nothing.
 
 Manual fallback (same result, from a machine that holds the signing key):
 
@@ -269,6 +285,7 @@ src-tauri/
 docs/screenshots/         screenshots used in this README
 docs/release-notes-v*.md  release bodies (also read by scripts/package_release.py)
 scripts/package_release.py  stages installer/portable ZIP/latest.json/release body from a build
+scripts/sign_windows.ps1  optional Authenticode signing (no-op without the certificate secrets)
 packaging/portable-README.txt  README dropped into the portable ZIP ({{VERSION}} placeholder)
 .github/workflows/        ci.yml (typecheck + tests), release.yml (signed build + release on v* tags)
 ```
@@ -290,10 +307,10 @@ The reference JSON files under `src-tauri/data/` are the shared source of truth 
 
 ## Limitations and roadmap
 
-- Windows x64 build is the tested target. The code is cross-platform (Linux/macOS branches exist for shell integration
-  and config paths) but has not been built or tested on those platforms yet.
-- Release binaries are unsigned; updater packages are signed with the updater key (integrity of updates only,
-  not Windows code signing).
+- Windows x64 is the tested platform. CI compiles, tests and release-builds (without bundling) on Linux x64 and macOS
+  arm64 as well, but no Linux/macOS installers are published and the GUI is not runtime-tested there yet.
+- Release binaries are unsigned unless the optional Authenticode secrets are configured; updater packages are always
+  signed with the updater key (integrity of updates).
 - Automatic updates only apply to the installed build; the portable ZIP and other platforms do not self-update.
 - The studio targets modern Minecraft resource pack layouts (formats 97–104, i.e. 26.x) and the 1.12 legacy layout that
   the rename maps cover.

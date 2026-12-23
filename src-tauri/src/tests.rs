@@ -307,10 +307,13 @@ fn model_remap_and_json_editing() {
 }
 
 /// Runs the real 1.12 pack through the Rust migration and checks it against a fresh run of
-/// tools/migrate_pack.py on the same rename/target data: source 1679, copied 1255, mapped 1104,
-/// unmapped 151, skipped 424. Python's tie-breaks depend on set iteration order (its collision
+/// tools/migrate_pack.py on the same rename/target data: source 1679, copied 1255, mapped 1136,
+/// unmapped 119, skipped 424. Python's tie-breaks depend on set iteration order (its collision
 /// count and the destination of ambiguous files vary run to run); the Rust port is deterministic —
 /// it prefers a candidate derived directly from the legacy path, then lexicographic order.
+/// The map audit of 2026-12-23 (checked against the vanilla 26.4.1 client) moved 32 more files
+/// into place (dye names, armour → equipment textures, animated `.png.mcmeta` sidecars, entity
+/// renames) without adding any duplicate destinations: 26 groups before and after.
 #[test]
 fn real_pack_migration_matches_python_baseline() {
     let base = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -328,10 +331,10 @@ fn real_pack_migration_matches_python_baseline() {
     eprintln!("real stats: {:?}", res.stats);
     assert_eq!(res.stats.source, 1679);
     assert_eq!(res.stats.copied, 1255);
-    assert_eq!(res.stats.mapped, 1104);
-    assert_eq!(res.stats.unmapped, 151);
+    assert_eq!(res.stats.mapped, 1136);
+    assert_eq!(res.stats.unmapped, 119);
     assert_eq!(res.stats.skipped, 424);
-    assert_eq!(res.unresolved.len(), 151);
+    assert_eq!(res.unresolved.len(), 119);
     assert_eq!(res.stats.copied - res.stats.collisions, 1229, "unique files written to the migrated pack");
 
     for rel in [
@@ -346,6 +349,23 @@ fn real_pack_migration_matches_python_baseline() {
         "assets/minecraft/textures/entity/cow/cow_temperate.png",
         "assets/minecraft/textures/entity/cat/cat_red.png",
         "assets/minecraft/textures/entity/rabbit/rabbit_brown.png",
+        // 2026-12-23 map audit destinations
+        "assets/minecraft/textures/block/purpur_pillar_side.png",
+        "assets/minecraft/textures/block/quartz_pillar_side.png",
+        "assets/minecraft/textures/block/dirt_path_top.png",
+        "assets/minecraft/textures/block/smooth_stone_slab_side.png",
+        "assets/minecraft/textures/block/nether_portal.png.mcmeta",
+        "assets/minecraft/textures/block/fire_0.png.mcmeta",
+        "assets/minecraft/textures/item/green_dye.png",
+        "assets/minecraft/textures/item/elytra_broken.png",
+        "assets/minecraft/textures/entity/equipment/humanoid/diamond.png",
+        "assets/minecraft/textures/entity/equipment/humanoid_leggings/leather_overlay.png",
+        "assets/minecraft/textures/entity/illager/illusioner.png",
+        "assets/minecraft/textures/entity/armorstand/armorstand.png",
+        "assets/minecraft/textures/entity/shulker/shulker_light_gray.png",
+        "assets/minecraft/textures/entity/projectiles/arrow_tipped.png",
+        "assets/minecraft/textures/entity/villager/profession/cleric.png",
+        "assets/minecraft/textures/entity/zombie_villager/profession/butcher.png",
     ] {
         assert!(out.join(rel).is_file(), "expected migrated file {rel}");
     }

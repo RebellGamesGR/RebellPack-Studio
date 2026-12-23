@@ -2,6 +2,39 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [2.2.0] — 2026-12-23
+
+### Migration: rename-map audit against the vanilla 26.4.1 client
+
+- Corrected rename targets that still pointed at interim 1.13 names: dye items now map to
+  `black_dye`, `blue_dye`, `brown_dye`, `green_dye`, `red_dye`, `white_dye`, `yellow_dye` (they went to
+  `ink_sac`, `lapis_lazuli`, `cocoa_beans`, `cactus_green`, `rose_red`, `bone_meal`, `dandelion_yellow`);
+  `purpur_pillar` → `purpur_pillar_side`; `quartz_block_lines` → `quartz_pillar_side`; the dead
+  `flower_paeonia`, `command_block`, `hopper_inside` entries that would have overwritten the pack's own
+  already-modern textures are gone.
+- New mappings: `grass_path_side`/`grass_path_top` → `dirt_path_side`/`dirt_path_top`,
+  `stone_slab_side` → `smooth_stone_slab_side`, `broken_elytra` → `elytra_broken`,
+  `projectiles/tipped_arrow` → `projectiles/arrow_tipped`, `illager/illusionist` → `illager/illusioner`,
+  `sheep/sheep_fur` → `sheep/sheep_wool`, `armorstand/wood` → `armorstand/armorstand`,
+  `villager/priest` → `villager/profession/cleric`, `zombie_villager/zombie_butcher` →
+  `zombie_villager/profession/butcher`, `shulker/shulker_silver` → `shulker/shulker_light_gray`.
+- Armour: `textures/models/armor/*_layer_1` → `textures/entity/equipment/humanoid/*`, `*_layer_2` →
+  `textures/entity/equipment/humanoid_leggings/*` (all five materials plus the leather overlays).
+- Animated-texture sidecars: `*.png.mcmeta` files now split as `<stem>.png.mcmeta` and map through the
+  same rename entry as their PNG (`portal`, `prismarine_rough`, `fire_layer_0/1`).
+- Real 1.12 pack: mapped 1104 → 1136, unresolved 151 → 119, duplicate destinations unchanged at 26,
+  unique files still 1229. The Python tools (`tools/migrate_pack.py` + `tools/rename_maps.json`) carry
+  the same data and code change, and the Rust test baseline was updated.
+
+### CI and release
+
+- `ci.yml` now runs on Windows, Linux (ubuntu-22.04) and macOS (arm64): typecheck, frontend build,
+  `cargo test` and a release build without bundling on all three.
+- `release.yml` gained an optional Authenticode step (`scripts/sign_windows.ps1`): with the
+  `WINDOWS_CERTIFICATE_PFX_BASE64` and `WINDOWS_CERTIFICATE_PASSWORD` secrets set it signs the app
+  executable and the NSIS installer with sha256 + DigiCert timestamp and refreshes the updater `.sig`;
+  without them it is a no-op and binaries stay unsigned as before.
+
 ## [2.1.2] — 2026-12-23
 
 ### Added
@@ -97,3 +130,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [2.1.0]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.1.0
 [2.1.1]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.1.1
 [2.1.2]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.1.2
+[2.2.0]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.2.0
