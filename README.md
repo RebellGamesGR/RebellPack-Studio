@@ -9,7 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v2.1.1-5b8cff" alt="Release"></a>
+  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v2.1.2-5b8cff" alt="Release"></a>
+  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml"><img src="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-3ecf8e" alt="Platform">
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB" alt="Tauri 2">
   <img src="https://img.shields.io/badge/Rust-backend-dea584" alt="Rust">
@@ -46,8 +47,8 @@ Grab the latest build from the [**Releases**](https://github.com/RebellGamesGR/R
 
 | Asset | What it is |
 | --- | --- |
-| `RebellPack-Studio-2.1.1-x64-setup.exe` | Windows installer (per-user, no admin prompt needed) — **use this one for automatic updates** |
-| `RebellPack-Studio-2.1.1-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe` (no automatic updates) |
+| `RebellPack-Studio-2.1.2-x64-setup.exe` | Windows installer (per-user, no admin prompt needed) — **use this one for automatic updates** |
+| `RebellPack-Studio-2.1.2-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe` (no automatic updates) |
 
 Requirements: Windows 10/11 x64. The Microsoft Edge WebView2 runtime is required; it is preinstalled on Windows 11 and
 current Windows 10. No other dependencies — the app has no runtime data files and only contacts the internet to check
@@ -67,7 +68,8 @@ settings are untouched, and the automatic check can be switched off in About.
 - Updater manifest: `latest.json` attached to every release (`version`, `notes`, `pub_date`, `platforms.windows-x86_64`).
 - Signing: update packages are signed with a minisign key; only the public key ships in the app. A release without a
   matching signature is refused.
-- Automatic updates start with **v2.1.0**; v2.0.0 predates the updater and must be replaced by installing v2.1.0 once.
+- Automatic updates start with **v2.1.0**; v2.0.0 predates the updater and must be replaced by installing a 2.1.x setup once.
+- Every release carries `SHA256SUMS.txt` and its checksums in the release notes body.
 
 ## What it does
 
@@ -157,7 +159,7 @@ panorama sides — those are rebuilt by the game or by the repair step).
 
 ### Where things are stored
 
-- `%APPDATA%\RebellPackStudio\config.json` — `last_pack`, `dark_mode`, `welcome_seen`. The studio also reads the legacy
+- `%APPDATA%\RebellPackStudio\config.json` — `last_pack`, `dark_mode`, `welcome_seen`, `auto_check_updates`, `skip_version`. The studio also reads the legacy
   `%APPDATA%\RebellCraftStudio\config.json`, so the last pack selected in the Python studio carries over.
 - Migrated packs: `<source>_26.3\` plus `<source>_26.3.zip` and `<source>_26.3_migration_report.txt` next to the source.
 - Resized packs: `<pack>_resized_<resolution>\` next to the pack.
@@ -181,38 +183,45 @@ npm run build            # typecheck + production frontend bundle
 npm run tauri build      # release exe + NSIS installer under src-tauri/target/release/bundle
 ```
 
-### Cutting a release with automatic updates
+### Releasing
 
-The updater signing key is **not** in the repository. Put the minisign private key and its password in the environment
-before building:
+Releases are built and published by [`.github/workflows/release.yml`](.github/workflows/release.yml). To cut version
+X.Y.Z:
+
+1. Bump the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` together and add
+   `docs/release-notes-vX.Y.Z.md` (used as the GitHub release body; the update dialog gets the opening lines).
+2. Commit, push `main`, then tag and push the tag:
+
+   ```bash
+   git tag vX.Y.Z && git push origin vX.Y.Z
+   ```
+
+3. The workflow runs the typecheck and Rust tests, builds the signed installer with the repository secrets
+   `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, runs `scripts/package_release.py` and creates
+   the release with the installer, the portable ZIP, `latest.json`, `SHA256SUMS.txt` and the checksummed release body.
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the typecheck, frontend build and Rust tests on every push to
+`main` and on pull requests.
+
+Manual fallback (same result, from a machine that holds the signing key):
 
 ```bash
 export TAURI_SIGNING_PRIVATE_KEY="$HOME/.tauri/rebellpack-studio.key"
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="<key password>"
 npm run tauri build
+python scripts/package_release.py --tag vX.Y.Z
+gh release create vX.Y.Z --title "RebellPack Studio vX.Y.Z" --notes-file release-assets/release-body.md \
+  release-assets/RebellPack-Studio-X.Y.Z-x64-setup.exe \
+  release-assets/RebellPack-Studio-X.Y.Z-windows-x64-portable.zip \
+  release-assets/latest.json release-assets/SHA256SUMS.txt
 ```
 
-`tauri build` then writes `src-tauri/target/release/bundle/nsis/<product>_<version>_x64-setup.exe` and a matching
-`.sig`. For version X.Y.Z, attach three files to the GitHub release: the installer, the portable ZIP, and a
-`latest.json` manifest:
-
-```json
-{
-  "version": "X.Y.Z",
-  "notes": "release notes shown in the update dialog",
-  "pub_date": "2026-12-23T00:00:00Z",
-  "platforms": {
-    "windows-x86_64": {
-      "signature": "<contents of the .sig file>",
-      "url": "https://github.com/<owner>/<repo>/releases/download/vX.Y.Z/RebellPack-Studio-X.Y.Z-x64-setup.exe"
-    }
-  }
-}
-```
-
-The running app polls `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`. Bump the version in
-`package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` together, and keep the private key and password
-out of git (a CI workflow would pass them as repository secrets).
+`package_release.py` reads the version from `tauri.conf.json`, refuses a mismatched tag, builds the portable ZIP from
+`packaging/portable-README.txt` (exe + README.txt + LICENSE) and writes `latest.json` whose
+`platforms.windows-x86_64.signature` is the installer's `.sig` and whose `url` points at that release's installer
+asset. The running app polls `https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest/download/latest.json`.
+The signing private key and password live only in the repository secrets (`gh secret set`) and on the release
+manager's machine — never in git; losing the key means shipped installs can no longer be updated.
 
 The Rust test suite (7 tests) covers:
 
@@ -258,6 +267,10 @@ src-tauri/
   src/tests.rs            Rust test suite
   data/                   rename_maps.json, target_26_3_paths.json, gui_reference_sizes.json
 docs/screenshots/         screenshots used in this README
+docs/release-notes-v*.md  release bodies (also read by scripts/package_release.py)
+scripts/package_release.py  stages installer/portable ZIP/latest.json/release body from a build
+packaging/portable-README.txt  README dropped into the portable ZIP ({{VERSION}} placeholder)
+.github/workflows/        ci.yml (typecheck + tests), release.yml (signed build + release on v* tags)
 ```
 
 The reference JSON files under `src-tauri/data/` are the shared source of truth with the original Python studio
@@ -269,7 +282,8 @@ The reference JSON files under `src-tauri/data/` are the shared source of truth 
   backup ZIP or write to a new sibling folder, and the UI asks for confirmation before any destructive step.
 - **No hidden state.** The studio only changes files inside the pack you selected, its sibling output folders, and its
   own config file.
-- **Offline and self-contained.** Reference data is compiled into the executable; no network calls are made.
+- **Offline and self-contained.** Reference data is compiled into the executable. The only network call is the
+  update check on installed builds, which can be switched off in About.
 - **PNG handling** is done in Rust with the `png` crate: IHDR header reads for fast dimension listing, full decode for
   validation, RGBA normalisation for resizing, and round-trip encoding for GUI tiles.
 - **ZIP handling** uses forward-slash entries on every platform.
@@ -278,7 +292,8 @@ The reference JSON files under `src-tauri/data/` are the shared source of truth 
 
 - Windows x64 build is the tested target. The code is cross-platform (Linux/macOS branches exist for shell integration
   and config paths) but has not been built or tested on those platforms yet.
-- Release binaries are unsigned.
+- Release binaries are unsigned; updater packages are signed with the updater key (integrity of updates only,
+  not Windows code signing).
 - Automatic updates only apply to the installed build; the portable ZIP and other platforms do not self-update.
 - The studio targets modern Minecraft resource pack layouts (formats 97–104, i.e. 26.x) and the 1.12 legacy layout that
   the rename maps cover.

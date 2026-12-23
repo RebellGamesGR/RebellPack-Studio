@@ -2,6 +2,20 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [2.1.2] — 2026-12-23
+
+### Added
+
+- **CI** (`.github/workflows/ci.yml`): typecheck, frontend build and the Rust test suite run on every push to `main` and
+  every pull request.
+- **Tag-driven releases** (`.github/workflows/release.yml`): pushing a `vX.Y.Z` tag builds the signed installer with the
+  repository secrets, packages the installer, portable ZIP, `latest.json`, `SHA256SUMS.txt` and checksummed release
+  body (`scripts/package_release.py`) and publishes the GitHub release. See the README's *Releasing* section.
+- The portable ZIP is now built from `packaging/portable-README.txt` (exe + README.txt + LICENSE) by the packaging
+  script instead of being staged by hand.
+- `repository`, `homepage`, `bugs`, `license` and `description` metadata in `package.json`; `license`, `repository`,
+  `homepage` in `Cargo.toml`.
+
 ## [2.1.1] — 2026-12-23
 
 ### Added
@@ -82,3 +96,4 @@ Python version available in one window. See `docs/release-notes-v2.0.0.md` for t
 [2.0.0]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.0.0
 [2.1.0]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.1.0
 [2.1.1]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.1.1
+[2.1.2]: https://github.com/RebellGamesGR/RebellPack-Studio/releases/tag/v2.1.2

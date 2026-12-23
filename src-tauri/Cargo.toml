@@ -1,6 +1,9 @@
 [package]
 name = "rebellpack-studio"
-version = "2.1.1"
+version = "2.1.2"
+license = "MIT"
+repository = "https://github.com/RebellGamesGR/RebellPack-Studio"
+homepage = "https://github.com/RebellGamesGR/RebellPack-Studio#readme"
 description = "RebellPack Studio — Minecraft resource pack toolkit"
 authors = ["RebellCraft"]
 edition = "2021"

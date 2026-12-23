@@ -1,8 +1,17 @@
 {
   "name": "rebellpack-studio",
+  "version": "2.1.2",
+  "description": "RebellPack Studio — a Tauri desktop toolkit for Minecraft resource packs: migrate 1.12 packs to 26.x, validate, repair, browse textures, edit models and GUI sheets, manage backups and export.",
   "private": true,
-  "version": "2.1.1",
-  "description": "RebellPack Studio \u2014 Minecraft resource pack toolkit (Tauri v2 + React + Rust)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/RebellGamesGR/RebellPack-Studio.git"
+  },
+  "homepage": "https://github.com/RebellGamesGR/RebellPack-Studio#readme",
+  "bugs": {
+    "url": "https://github.com/RebellGamesGR/RebellPack-Studio/issues"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
