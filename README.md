@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v3.0.0-green" alt="Release"></a>
   <a href="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml"><img src="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20x64-3ecf8e" alt="Platform">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-3ecf8e" alt="Platform">
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB" alt="Tauri 2">
   <img src="https://img.shields.io/badge/Rust-backend-dea584" alt="Rust">
   <img src="https://img.shields.io/badge/React-19-61dafb" alt="React 19">
@@ -57,23 +57,43 @@ the studio works on whatever pack the user selects.
 
 ## Download & install
 
-Grab the latest build from the [**Releases**](https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest) page.
+Grab a build from the [**Releases**](https://github.com/RebellGamesGR/RebellPack-Studio/releases) page.
 
-> **v3.0.0 — stable.** The editing release: pixel Texture Editor, visual Model Editor, Pack Hygiene, Vanilla
-> Library, Deploy & Pack Info and portable mode. Installed v2.1.x–v2.3.0 copies are offered this update by the in-app
-> updater; see `docs/release-notes-v3.0.0.md` for the full notes.
+> **v3.0.0 — stable (Windows x64).** The editing release: pixel Texture Editor, visual Model Editor, Pack Hygiene,
+> Vanilla Library, Deploy & Pack Info and portable mode. Installed v2.1.x–v2.3.0 copies are offered this update by the
+> in-app updater; see `docs/release-notes-v3.0.0.md` for the full notes.
+>
+> **v4.4 pre-release — Windows · Linux · macOS.** The v4 line (Home & jobs, texture studio, model export, older
+> migration targets) also publishes **Linux x64** (`.deb`, `.AppImage`) and **macOS universal** (`.dmg`, `.zip`)
+> builds. Pre-releases are on the [Releases](https://github.com/RebellGamesGR/RebellPack-Studio/releases) page marked
+> *Pre-release*; the automatic update for stable v3.0.0 stays on the stable channel.
 
-| Asset | What it is |
-| --- | --- |
-| `RebellPack-Studio-3.0.0-x64-setup.exe` | Windows installer (per-user, no admin prompt needed) — **use this one for automatic updates** |
-| `RebellPack-Studio-3.0.0-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe`; settings and the vanilla library stay in its `data\` folder (no automatic updates) |
+| Platform | Asset | What it is |
+| --- | --- | --- |
+| Windows x64 | `RebellPack-Studio-<ver>-x64-setup.exe` | Installer (per-user, no admin prompt) — **use this one for automatic updates** |
+| Windows x64 | `RebellPack-Studio-<ver>-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe`; settings and the vanilla library stay in its `data\` folder (no automatic updates) |
+| Linux x64 | `RebellPack-Studio-<ver>-linux-x64.deb` | Debian/Ubuntu package — `sudo apt install ./<file>` |
+| Linux x64 | `RebellPack-Studio-<ver>-linux-x64.AppImage` | Single-file app — `chmod +x` and run; auto-updates via the in-app updater |
+| macOS 10.15+ | `RebellPack-Studio-<ver>-macos-universal.dmg` | Universal disk image (Apple Silicon + Intel) |
+| macOS 10.15+ | `RebellPack-Studio-<ver>-macos-universal.zip` | The same `.app` zipped |
 
-Requirements: Windows 10/11 x64. The Microsoft Edge WebView2 runtime is required; it is preinstalled on Windows 11 and
-current Windows 10. No other dependencies — the app has no runtime data files and only contacts the internet to check
-for updates.
+Requirements: **Windows** 10/11 x64 (Microsoft Edge WebView2 runtime — preinstalled on Windows 11 and current
+Windows 10); **macOS** 10.15 or newer, universal; **Linux** x64 with WebKitGTK 4.1 (the `.deb` pulls it in, the
+AppImage bundles it). No other dependencies — the app has no runtime data files and only contacts the internet to
+check for updates and download the vanilla library on request.
 
-> The binaries are not code-signed, so Windows SmartScreen may show its "unknown publisher" prompt on first launch:
-> choose **More info → Run anyway**.
+> ### ⚠️ Unsigned builds — what to expect on first launch
+>
+> Release binaries are **not code-signed with a paid certificate**; macOS builds are ad-hoc signed only. The system will
+> warn once — that is expected and the full click-by-click guide is in [`docs/INSTALL.md`](docs/INSTALL.md):
+>
+> - **Windows:** "Windows protected your PC" → **More info → Run anyway**.
+> - **macOS:** "Not Opened — Apple could not verify…" → **System Settings → Privacy & Security → Open Anyway**, or
+>   `xattr -dr com.apple.quarantine "/Applications/RebellPack Studio.app"`.
+> - **Linux:** no warning; `.deb` via `sudo apt install ./<file>`, AppImage via `chmod +x` and run
+>   (Ubuntu 22.04: `sudo apt install libfuse2`).
+>
+> Every release includes `SHA256SUMS.txt` — verify your download as shown in `docs/INSTALL.md`.
 
 ### Updates
 
@@ -83,7 +103,10 @@ compares versions, shows the release notes and — on confirmation — downloads
 with the public key embedded in the app and installs it over the current version, restarting into it. Packs and
 settings are untouched, and the automatic check can be switched off in About.
 
-- Updater manifest: `latest.json` attached to every release (`version`, `notes`, `pub_date`, `platforms.windows-x86_64`).
+- Updater manifest: `latest.json` attached to every release (`version`, `notes`, `pub_date`, `platforms` with
+  `windows-x86_64`, `linux-x86_64`, `darwin-aarch64` and `darwin-x86_64` entries; the two macOS keys share the universal
+  `.app.tar.gz`). Windows installer and Linux AppImage update in place; `.deb`, the portable ZIP and `.dmg` installs are
+  updated by downloading a new release.
 - Signing: update packages are signed with a minisign key; only the public key ships in the app. A release without a
   matching signature is refused.
 - Automatic updates start with **v2.1.0**; v2.0.0 predates the updater and must be replaced by installing a 2.1.x setup once.
@@ -242,9 +265,12 @@ X.Y.Z:
    git tag vX.Y.Z && git push origin vX.Y.Z
    ```
 
-3. The workflow runs the typecheck and Rust tests, builds the signed installer with the repository secrets
-   `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, runs `scripts/package_release.py` and creates
-   the release with the installer, the portable ZIP, `latest.json`, `SHA256SUMS.txt` and the checksummed release body.
+3. The workflow builds on **Windows x64, Linux x64 and macOS (universal)** in parallel. Each job runs the typecheck
+   and Rust tests, then the signed bundle build with `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
+   (Windows: NSIS; Linux: `.deb` + `.AppImage`; macOS: universal `.app` + `.dmg`, ad-hoc signed), stages its files with
+   `scripts/package_release.py stage --platform <os>` and uploads them to a **draft** release. A final job downloads the
+   drafts, runs `scripts/package_release.py assemble` to write the multi-platform `latest.json`, `SHA256SUMS.txt` and
+   the release body, and publishes the release (pre-release when the tag contains a hyphen).
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the typecheck, frontend build, Rust tests and a release
 build without bundling on Windows x64, Linux x64 (ubuntu-22.04) and macOS arm64, on every push to `main` and on pull
@@ -367,16 +393,23 @@ pack-specific path ever sneaks back in.
 
 ## Limitations and roadmap
 
-- Migration targets 1.12 → 26.x today; selecting an arbitrary older target version is not offered yet (planned
-  for v4.4). Sounds, languages, fonts, shaders and colormaps are not editable yet.
+- Migration targets: the current 26.x layout plus **1.20.1** and **1.16.5** (since v4.4.0-beta.1; profiles built from
+  each version's official client jar by `scripts/build_target_profiles.py`). Older 1.8-era targets are not offered.
+  Sounds, languages, fonts, shaders and colormaps are not editable yet.
 - The Vanilla Library download and the update check are the only features that use the network (both optional).
   Model previews resolve parent chains from the vanilla jar only once it has been downloaded; without it, parents
   fall back to heuristic cube detection.
-- Windows x64 is the tested platform. CI compiles, tests and release-builds (without bundling) on Linux x64 and macOS
-  arm64 as well, but no Linux/macOS installers are published and the GUI is not runtime-tested there yet.
-- Release binaries are unsigned unless the optional Authenticode secrets are configured; updater packages are always
-  signed with the updater key (integrity of updates).
-- Automatic updates only apply to the installed build; the portable ZIP and other platforms do not self-update.
+- Windows x64 is the tested platform. Since v4.4.0-beta.2 the release workflow also publishes **Linux x64** and
+  **macOS universal** builds; every release runs the typecheck and Rust tests on all three runners, but the Linux and
+  macOS GUIs have not yet had a full manual run-through on physical machines.
+- Release binaries are unsigned unless the optional Authenticode secrets are configured (macOS: ad-hoc signed only);
+  updater packages are always signed with the updater key (integrity of updates). First-launch steps for every platform
+  are in `docs/INSTALL.md`.
+- Automatic in-place updates apply to the Windows installer and the Linux AppImage (macOS `.app` entries exist in
+  `latest.json` but are not field-tested yet); the portable ZIP, `.deb` and `.dmg` installs are updated by downloading a
+  new release.
+- The screen colour picker ("Pick from screen" in the Texture Editor) is Windows-only; eyedropper and hex input work
+  everywhere.
 - The studio targets modern Minecraft resource pack layouts (formats 97–104, i.e. 26.x) and the 1.12 legacy layout that
   the rename maps cover.
 

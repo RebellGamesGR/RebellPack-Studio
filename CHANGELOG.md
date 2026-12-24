@@ -2,6 +2,32 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.4.0-beta.2] — 2026-12-24 — BETA
+
+Linux and macOS release builds, the unsigned-builds installation guide, and cross-platform polish.
+
+### Multi-platform releases
+
+- `release.yml` rewritten: parallel build jobs for **Windows x64** (NSIS), **Linux x64** (`deb` + `AppImage`) and
+  **macOS universal** (`app` + `dmg`, built with `--target universal-apple-darwin`), each running typecheck + Rust tests
+  + signed bundle build (`TAURI_SIGNING_PRIVATE_KEY`), staging via `scripts/package_release.py stage --platform …` and
+  uploading to a **draft** release. A final job downloads the drafts, runs `package_release.py assemble` to write a
+  multi-platform `latest.json` (`windows-x86_64`, `linux-x86_64`, `darwin-aarch64`, `darwin-x86_64`), `SHA256SUMS.txt`
+  and the release body (with a per-platform Downloads table and the unsigned-builds notice), removes the stage files and
+  publishes the release (pre-release for hyphenated tags).
+- `scripts/package_release.py` rewritten as `stage` / `assemble`; assembles deliverables
+  `RebellPack-Studio-<ver>-{x64-setup.exe, windows-x64-portable.zip, linux-x64.deb, linux-x64.AppImage,
+  macos-universal.dmg, macos-universal.zip, macos-universal.app.tar.gz}` (macOS `.app` zipped with `ditto` to keep
+  symlinks; the Linux AppImage is itself the updater payload, signed via the `.AppImage.sig` tauri writes next to it).
+- `tauri.conf.json`: `bundle.macOS.signingIdentity = "-"` (ad-hoc), `minimumSystemVersion 10.15`, `icon.icns` added.
+- Cross-platform fixes: Rust test no longer hard-codes Windows backslashes (passes on Linux/macOS CI); Blockbench
+  discovery covers `/Applications/Blockbench.app`, `~/Applications/…`, `/opt/Blockbench`, snap and Flatpak; Flatpak
+  PrismLauncher instances detected on Linux; the screen colour picker explains on macOS/Linux that it is Windows-only.
+- Docs: new **`docs/INSTALL.md`** — step-by-step first-launch instructions for the unsigned Windows build (SmartScreen
+  → More info → Run anyway), ad-hoc signed macOS build (System Settings → Privacy & Security → Open Anyway, right-click
+  Open, `xattr` command), Linux `.deb` / AppImage (incl. `libfuse2`), SHA-256 verification commands and an updates-by-
+  platform table. README download section, badges, updater notes and limitations updated to match.
+
 ## [4.4.0-beta.1] — 2026-12-24 — BETA
 
 Older migration targets: a legacy 1.12 pack can now be migrated not only to the current 26.x layout

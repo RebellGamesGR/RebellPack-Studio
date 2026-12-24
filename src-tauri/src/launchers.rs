@@ -139,6 +139,24 @@ pub fn detect_launchers() -> Vec<LauncherTarget> {
             );
         }
     }
+    if cfg!(target_os = "linux") {
+        // Flatpak installs keep their data under ~/.var/app/<app-id>/data instead of ~/.config.
+        if let Some(home) = home_dir() {
+            add_instances(
+                &mut out,
+                "prism-flatpak",
+                "Prism (Flatpak)",
+                &home
+                    .join(".var")
+                    .join("app")
+                    .join("org.prismlauncher.PrismLauncher")
+                    .join("data")
+                    .join("PrismLauncher")
+                    .join("instances"),
+                "minecraft",
+            );
+        }
+    }
     // Portable installs: an unpacked PrismLauncher / MultiMC sitting at a drive root (D:\PrismLauncher, E:\PrismLauncher ...).
     for root in drive_roots() {
         add_instances(

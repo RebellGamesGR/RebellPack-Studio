@@ -50,11 +50,18 @@ pub fn find_blockbench() -> Option<String> {
         }
     } else if cfg!(target_os = "macos") {
         candidates.push(PathBuf::from("/Applications/Blockbench.app/Contents/MacOS/Blockbench"));
+        if let Ok(home) = std::env::var("HOME") {
+            candidates.push(PathBuf::from(home).join("Applications/Blockbench.app/Contents/MacOS/Blockbench"));
+        }
     } else {
         candidates.push(PathBuf::from("/usr/bin/blockbench"));
         candidates.push(PathBuf::from("/usr/local/bin/blockbench"));
+        candidates.push(PathBuf::from("/opt/Blockbench/blockbench"));
+        candidates.push(PathBuf::from("/snap/bin/blockbench"));
         if let Ok(home) = std::env::var("HOME") {
-            candidates.push(PathBuf::from(home).join(".local/bin/blockbench"));
+            candidates.push(PathBuf::from(&home).join(".local/bin/blockbench"));
+            candidates.push(PathBuf::from(&home).join(".local/share/flatpak/exports/bin/net.blockbench.Blockbench"));
+            candidates.push(PathBuf::from(&home).join(".var/app/net.blockbench.Blockbench"));
         }
     }
     for p in candidates {

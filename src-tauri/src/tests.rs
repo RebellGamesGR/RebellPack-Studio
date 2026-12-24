@@ -578,15 +578,23 @@ fn v3_hygiene_animation_packmeta_preview_and_deploy() {
     assert!(Path::new(&dest).is_file());
     // resolving a user-picked folder to its resourcepacks directory
     assert_eq!(launchers::resolve_resourcepacks(&p(&rp)), p(&rp));
-    let instance = tmp.join("inst\\26.4.1");
-    fs::create_dir_all(instance.join("minecraft\\resourcepacks")).unwrap();
-    assert_eq!(launchers::resolve_resourcepacks(&p(&instance)), p(&instance.join("minecraft\\resourcepacks")));
+    // Paths are built with join() so the test also runs on Linux and macOS (a hard-coded
+    // backslash is a literal character in a file name there, not a separator).
+    let instance = tmp.join("inst").join("26.4.1");
+    fs::create_dir_all(instance.join("minecraft").join("resourcepacks")).unwrap();
+    assert_eq!(
+        launchers::resolve_resourcepacks(&p(&instance)),
+        p(&instance.join("minecraft").join("resourcepacks"))
+    );
     let game = tmp.join("mygame");
     fs::create_dir_all(game.join("resourcepacks")).unwrap();
     assert_eq!(launchers::resolve_resourcepacks(&p(&game)), p(&game.join("resourcepacks")));
-    let minecraft_only = tmp.join("inst2\\minecraft");
+    let minecraft_only = tmp.join("inst2").join("minecraft");
     fs::create_dir_all(&minecraft_only).unwrap();
-    assert_eq!(launchers::resolve_resourcepacks(&p(&tmp.join("inst2"))), p(&minecraft_only.join("resourcepacks")));
+    assert_eq!(
+        launchers::resolve_resourcepacks(&p(&tmp.join("inst2"))),
+        p(&minecraft_only.join("resourcepacks"))
+    );
     let plain = tmp.join("elsewhere");
     fs::create_dir_all(&plain).unwrap();
     assert_eq!(launchers::resolve_resourcepacks(&p(&plain)), p(&plain.join("resourcepacks")));

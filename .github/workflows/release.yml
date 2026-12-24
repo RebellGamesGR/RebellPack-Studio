@@ -11,9 +11,22 @@ concurrency:
   group: release-${{ github.ref }}
 
 jobs:
-  release:
-    name: Build signed installer & publish release
-    runs-on: windows-latest
+  build:
+    name: Build ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows x64
+            platform: windows
+          - os: ubuntu-22.04
+            label: Linux x64
+            platform: linux
+          - os: macos-latest
+            label: macOS universal (arm64 + x64)
+            platform: macos
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -27,15 +40,26 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Add macOS universal build targets
+        if: matrix.platform == 'macos'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: src-tauri -> target
+          key: ${{ matrix.os }}
 
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2
 
       - name: Install frontend dependencies
         run: npm ci
@@ -46,13 +70,29 @@ jobs:
       - name: Rust tests (cargo test)
         run: npm run test:rust
 
-      - name: Build signed release (installer + .sig)
+      - name: Build Windows installer (NSIS + .sig)
+        if: matrix.platform == 'windows'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri build
 
-      - name: Authenticode-sign binaries (optional — needs WINDOWS_CERTIFICATE_PFX_BASE64 + WINDOWS_CERTIFICATE_PASSWORD secrets)
+      - name: Build Linux bundles (deb + AppImage + updater .sig)
+        if: matrix.platform == 'linux'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --bundles deb,appimage
+
+      - name: Build macOS bundles (universal app + dmg, ad-hoc signed + updater .sig)
+        if: matrix.platform == 'macos'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --target universal-apple-darwin --bundles app,dmg
+
+      - name: Authenticode-sign Windows binaries (optional — needs WINDOWS_CERTIFICATE_PFX_BASE64 + WINDOWS_CERTIFICATE_PASSWORD secrets)
+        if: matrix.platform == 'windows'
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE_PFX_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 }}
@@ -61,8 +101,62 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: ./scripts/sign_windows.ps1
 
-      - name: Package release assets
-        run: python scripts/package_release.py
+      - name: Stage release assets
+        shell: bash
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: python scripts/package_release.py stage --platform ${{ matrix.platform }} --out release-assets
+
+      - name: Upload staged assets to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "RebellPack Studio $TAG" \
+              --notes "Draft: platform builds are being uploaded." || true
+          fi
+          shopt -s nullglob
+          FILES=(release-assets/RebellPack-Studio-* release-assets/stage-*.json)
+          echo "uploading: ${FILES[*]}"
+          for attempt in 1 2 3; do
+            if gh release upload "$TAG" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" --clobber; then
+              break
+            fi
+            echo "upload attempt ${attempt} failed, retrying…"
+            sleep 10
+            if [ "${attempt}" = "3" ]; then exit 1; fi
+          done
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+
+  publish:
+    name: Assemble latest.json & publish release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Download staged assets from the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf release-assets && mkdir -p release-assets
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir release-assets \
+            --pattern 'RebellPack-Studio-*' --pattern 'stage-*.json' --clobber
+          ls -la release-assets
+
+      - name: Assemble latest.json, checksums and release body
+        run: python scripts/package_release.py assemble --out release-assets
 
       - name: Publish GitHub release
         shell: bash
@@ -73,17 +167,13 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           PRERELEASE=""
           if [[ "$TAG" == *-* ]]; then PRERELEASE="--prerelease"; fi
-          ASSETS=(
-            "release-assets/RebellPack-Studio-${TAG#v}-x64-setup.exe"
-            "release-assets/RebellPack-Studio-${TAG#v}-windows-x64-portable.zip"
-            "release-assets/latest.json"
-            "release-assets/SHA256SUMS.txt"
-          )
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${ASSETS[@]}" --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$TAG" $PRERELEASE --notes-file release-assets/release-body.md --repo "$GITHUB_REPOSITORY"
-          else
-            gh release create "$TAG" --title "RebellPack Studio $TAG" $PRERELEASE \
-              --notes-file release-assets/release-body.md --repo "$GITHUB_REPOSITORY" "${ASSETS[@]}"
-          fi
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,assets --jq '"published " + .url, (.assets[] | "  " + .name + " (" + (.size|tostring) + ")")'
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            release-assets/latest.json release-assets/SHA256SUMS.txt
+          shopt -s nullglob
+          for f in release-assets/stage-*.json; do
+            gh release delete-asset "$TAG" "$(basename "$f")" --repo "$GITHUB_REPOSITORY" --yes || true
+          done
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false $PRERELEASE \
+            --notes-file release-assets/release-body.md
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease,assets \
+            --jq '"published " + .url + " (draft=" + (.isDraft|tostring) + ", prerelease=" + (.isPrerelease|tostring) + ")", (.assets[] | "  " + .name + " (" + (.size|tostring) + ")")'

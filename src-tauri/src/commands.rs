@@ -528,7 +528,7 @@ fn pick_screen_rgb() -> Result<(u8, u8, u8), String> {
 
 #[cfg(not(windows))]
 fn pick_screen_rgb() -> Result<(u8, u8, u8), String> {
-    Err("Screen colour picking is only available on Windows right now.".into())
+    Err("Screen colour picking is not available on this system yet (Windows only) — use the eyedropper inside a texture, or type a hex code.".into())
 }
 
 /// Colour of the desktop pixel under the mouse cursor (used by the editor's "Screen pick").
