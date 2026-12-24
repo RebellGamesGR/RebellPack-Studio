@@ -11,6 +11,24 @@ export type Config = {
   auto_check_updates: boolean;
   skip_version: string;
   custom_resourcepacks: string;
+  /** v4: full sidebar (advanced mode) instead of the job-guided sidebar. */
+  advanced_mode: boolean;
+  /** v4: recently opened pack folders, newest first. */
+  recent_packs: string[];
+};
+
+/** Pack format range of modern 26.x packs (pack.mcmeta min_format / max_format). */
+export const LATEST_MIN_FORMAT = 97;
+export const LATEST_MAX_FORMAT = 104;
+
+export type NewPackResult = {
+  dir: string;
+  name: string;
+  base: string;
+  copied: number;
+  skipped: number;
+  minFormat: number;
+  maxFormat: number;
 };
 
 export type Issue = {
@@ -194,6 +212,8 @@ export const api = {
 
   createTemplatePack: (parentDir: string, name: string, resolution: number) =>
     invoke<string>("create_template_pack", { parentDir, name, resolution }),
+  createNewPack: (parentDir: string, name: string, description: string, base: "empty" | "vanilla" | "clone", sourceDir?: string | null) =>
+    invoke<NewPackResult>("create_new_pack", { parentDir, name, description, base, sourceDir: sourceDir ?? null }),
 
   scanPack: (packDir: string) => invoke<InspectRow[]>("scan_pack", { packDir }),
   guiCheck: (packDir: string) => invoke<GuiReport>("gui_check", { packDir }),

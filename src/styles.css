@@ -3020,3 +3020,97 @@ button:disabled {
 .mv-canvas.mv-dragging { cursor: grabbing; }
 .mv-view-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .mv-view-bar .small { line-height: 1.35; }
+
+
+/* ==========================================================================
+   v4 — Home screen & jobs (guided mode)
+   ========================================================================== */
+.topbar-title-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.job-badge {
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase;
+  color: var(--accent-2); background: var(--accent-soft);
+  border: 1px solid var(--accent-border); border-radius: 999px; padding: 3px 9px;
+}
+.job-badge-adv { color: var(--warn); background: var(--warn-soft); border-color: rgba(245, 185, 74, 0.35); }
+
+.nav-job {
+  margin: 0 6px 6px; padding: 10px 12px;
+  border-radius: var(--radius-sm); background: var(--accent-soft); border: 1px solid var(--accent-border);
+}
+.nav-job-title { font-size: 13px; font-weight: 600; color: var(--fg); }
+.nav-job-sub { font-size: 11px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+.nav-group-end { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); }
+.nav-ghost {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; margin-top: 3px;
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted);
+  font: inherit; font-size: 12.5px; cursor: pointer; text-align: left;
+}
+.nav-ghost:hover { background: var(--card-2); color: var(--fg); }
+
+.home-page { display: flex; flex-direction: column; gap: 16px; }
+.home-hero {
+  padding: 26px 26px 24px;
+  background: linear-gradient(180deg, var(--accent-soft), transparent 72%), var(--card);
+}
+.home-hero-copy h2 { margin: 0 0 6px; font-size: 24px; letter-spacing: -0.01em; }
+.home-hero-copy p { margin: 0 0 18px; max-width: 760px; font-size: 13.5px; line-height: 1.5; }
+.job-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.job-card {
+  display: flex; align-items: flex-start; gap: 14px; text-align: left;
+  padding: 16px; border-radius: var(--radius); border: 1px solid var(--border);
+  background: var(--card-2); color: var(--fg); cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.15s;
+}
+.job-card:hover { border-color: var(--accent-border); background: var(--card-3); transform: translateY(-1px); }
+.job-card.active { border-color: var(--accent); }
+.job-icon {
+  flex: none; width: 44px; height: 44px; border-radius: 12px;
+  display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent-2); border: 1px solid var(--accent-border);
+}
+.job-card-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.job-card-title { font-size: 15px; font-weight: 600; }
+.job-card-desc { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.job-card-arrow { flex: none; margin-top: 6px; color: var(--faint); }
+.home-pack-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.home-pack-name { font-weight: 600; font-size: 14px; }
+.recent-list { display: flex; flex-direction: column; gap: 6px; }
+.recent-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+  background: var(--card-2); color: var(--fg); cursor: pointer;
+}
+.recent-row:hover { border-color: var(--accent-border); background: var(--card-3); }
+.recent-copy { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.recent-name { font-size: 13px; font-weight: 600; }
+.recent-path { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-advanced { text-align: center; padding: 2px 0 8px; }
+.link-btn {
+  background: none; border: 0; padding: 0; color: var(--accent-2);
+  cursor: pointer; font: inherit; text-decoration: underline; text-underline-offset: 2px;
+}
+.link-btn:hover { color: var(--fg); }
+
+.choice-cards { display: flex; flex-direction: column; gap: 8px; }
+.choice-card {
+  display: flex; align-items: center; gap: 12px; text-align: left; width: 100%;
+  padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+  background: var(--card-2); color: var(--fg); cursor: pointer; font: inherit;
+}
+.choice-card:hover { border-color: var(--border-strong); background: var(--card-3); }
+.choice-card.active { border-color: var(--accent); background: var(--accent-soft); }
+.choice-icon {
+  flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--card-3); color: var(--accent-2); border: 1px solid var(--border);
+}
+.choice-copy { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.choice-title { font-weight: 600; font-size: 13.5px; }
+.choice-desc { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.choice-radio { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border-strong); }
+.choice-radio.on { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--card-3); }
+
+.field-value {
+  display: flex; align-items: center; min-height: 36px; padding: 8px 10px;
+  font-size: 13px; border-radius: var(--radius-xs); background: var(--input-bg); border: 1px solid var(--border);
+}

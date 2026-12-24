@@ -7,7 +7,7 @@ use std::path::Path;
 use crate::config::{load_config, save_config as write_config, Config};
 use crate::fsutil;
 use crate::{
-    anim, backup, blockbench, diff, export, gui, hygiene, inspect, launchers, migrate, model, packmeta,
+    anim, backup, blockbench, diff, export, gui, hygiene, inspect, launchers, migrate, model, newpack, packmeta,
     preview, repair, template, texture, validate, vanilla,
 };
 
@@ -129,6 +129,17 @@ pub fn create_template_pack(
     resolution: u32,
 ) -> Result<String, String> {
     template::create_template_pack(&parent_dir, &name, resolution)
+}
+
+#[tauri::command]
+pub fn create_new_pack(
+    parent_dir: String,
+    name: String,
+    description: String,
+    base: String,
+    source_dir: Option<String>,
+) -> Result<newpack::NewPackResult, String> {
+    newpack::create_new_pack(&parent_dir, &name, &description, &base, source_dir.as_deref())
 }
 
 #[tauri::command]

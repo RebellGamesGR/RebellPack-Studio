@@ -176,9 +176,13 @@ panorama sides — those are rebuilt by the game or by the repair step).
 
 | Workspace | What it is for |
 | --- | --- |
+| **Home** | "What do you want to do?" job cards (Migrate / Create / Edit / Validate / Change version), current pack, open recent — guided mode hides every tool a job does not need; *Show all tools* switches to the full sidebar (advanced mode) |
+| **New Pack** *(v4)* | Create a pack from an empty 26.x template, from the official vanilla 26.4.1 textures, or by cloning another pack |
+| **Change Version** *(v4)* | Update a modern pack's format numbers to latest 26.x in one click, or route a legacy pack to Migrate |
 | **Dashboard** | Pack health at a glance: file/PNG counts, size, errors, warnings, workflow stepper, activity log |
 | **Workflow** | Guided one-window actions: migrate, validate, auto-fix, export, with console output and migration stats |
 | **All Tools** | Launch pad with every workspace grouped by stage |
+| **Workflow** | Guided one-window actions inside the Migrate job (migration → health check → validate → export) |
 | **Validator** | Full pack health checks with filterable issues (All / Errors / Warnings / Passed) |
 | **Vanilla Library** | Downloaded 26.4.1 client jar: browse all vanilla assets, preview, override into the pack |
 | **Deploy & Pack Info** | Launcher detection + "Export & install" into resourcepacks, `pack.mcmeta` editor, `pack.png` icon setter |

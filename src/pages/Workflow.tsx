@@ -23,6 +23,8 @@ export default function Workflow() {
     log,
     clearLog,
     busy,
+    job,
+    completeJob,
   } = useStudio();
   const [lastMigrate, setLastMigrate] = useState<MigrateResult | null>(null);
   const [health, setHealth] = useState<{ refs: RefReport; v: ValidateResult } | null>(null);
@@ -80,6 +82,24 @@ export default function Workflow() {
             ? `Migration done — health check found ${checks.refs.missing.length} missing reference(s), ${checks.v.errors} error(s)`
             : "Migration done — health check clean",
         );
+      }
+      if (job === "migrate") {
+        const clean = !checks || (checks.v.errors === 0 && checks.refs.missing.length === 0);
+        completeJob({
+          title: "Migration complete",
+          message: `“${baseName(src)}” was migrated to “${baseName(res.outDir)}”. ${
+            clean
+              ? "The health check is clean — nothing missing."
+              : `The health check found ${checks ? checks.refs.missing.length : 0} missing reference(s) and ${
+                  checks ? checks.v.errors : 0
+                } validation error(s) — open the list below to review.`
+          }`,
+          actions: [
+            { label: "Validate the pack", run: () => navigate("validate") },
+            { label: "Open the editors", run: () => navigate("textures") },
+            { label: "Export & deploy", primary: true, run: () => navigate("deploy") },
+          ],
+        });
       }
     }
   };
@@ -144,6 +164,27 @@ export default function Workflow() {
 
   return (
     <div className="page">
+      {job === "migrate" && (
+        <div className="card">
+          <div className="card-head">
+            <div>
+              <h3>Migrate an older pack</h3>
+              <p className="muted">
+                {packDir
+                  ? `Working on “${baseName(packDir)}”. Press Run Migration below — if it is an un-migrated 1.12 pack it is converted directly; the original is never changed.`
+                  : "First select the old resource pack folder (the one with textures/blocks inside). The migration writes a new 26.x folder, a ZIP and a report next to it."}
+              </p>
+            </div>
+          </div>
+          {!packDir && (
+            <div className="card-foot-actions">
+              <button className="btn btn-primary" onClick={() => void selectPack()} disabled={busy}>
+                <Icon name="folder" size={16} /> Select the old pack folder
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <div className="card">
         <div className="card-head">
           <div>

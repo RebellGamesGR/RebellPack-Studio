@@ -15,6 +15,7 @@ pub mod inspect;
 pub mod launchers;
 pub mod migrate;
 pub mod model;
+pub mod newpack;
 pub mod packmeta;
 pub mod pngutil;
 pub mod preview;
@@ -46,6 +47,7 @@ pub fn run() {
             commands::list_backups,
             commands::restore_backup,
             commands::create_template_pack,
+            commands::create_new_pack,
             commands::scan_pack,
             commands::gui_check,
             commands::list_textures,

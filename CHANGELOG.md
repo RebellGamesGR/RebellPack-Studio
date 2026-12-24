@@ -2,6 +2,50 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.0.0-beta.1] — 2026-12-24 — BETA
+
+**Home and Jobs** — the first v4 beta. The studio now starts on a Home screen that asks what you want to do and
+shows only the tools for that job.
+
+### Home screen & guided mode
+
+- **Home** replaces the old first view: five job cards — *Migrate an older pack*, *Create a new pack*, *Open and edit
+  a pack*, *Validate a pack*, *Change a pack's version* — plus a **Current pack** strip and **Open recent** (last 8
+  packs, persisted in config as `recent_packs`).
+- **Guided mode**: starting a job collapses the sidebar to that job's pages, with the job name in the sidebar and a
+  job badge in the header. *Change job* returns to Home; *Show all tools* switches to **Advanced mode**
+  (`advanced_mode` in config) with the full, regrouped sidebar (Start / Edit / Check & ship / Help).
+- **Job-complete dialog**: when a job finishes (migration, validation, version update, new pack) a dialog shows the
+  context-appropriate next steps — continue with the pack or close back to Home.
+- In guided mode, choosing a pack folder no longer pops the "what do you want to do?" intent dialog — the job already
+  says what you are doing. Advanced mode keeps the intent dialog as before.
+
+### Create a new pack (new wizard)
+
+- New page **New Pack** (`create`): name, description and a base choice —
+  *Empty template* (26.x skeleton, `pack.mcmeta` 97–104, generated 128×128 `pack.png` icon, README),
+  *Vanilla textures* (the skeleton plus every vanilla 26.4.1 texture extracted from the downloaded client jar,
+  with an inline download button when the jar is missing), or *Clone another pack* (copy of an existing folder).
+- New Rust module `newpack.rs` + command `create_new_pack(parent_dir, name, description, base, source_dir)`:
+  name sanitising, no-overwrite unique folder names, clone-into-itself refusal, zip-slip guards; covered by a new
+  Rust test (empty skeleton/mcmeta/128px icon/description default, clone copy, refusals) — 10/10 tests green.
+
+### Change a pack's version (new page)
+
+- New page **Change Version** (`version`): for modern packs it shows the current format numbers and updates
+  `pack.mcmeta` to the latest 26.x format (97–104) in one click (description preserved), then offers next steps.
+  For legacy packs it explains that format numbers alone are not enough and routes to *Migrate to 26.x*.
+  Older target versions are listed as planned for v4.4.
+- **Validator job**: running validation inside the Validate job ends with the job-complete dialog (passed → open the
+  editors / export; problems → review & repair).
+- Workflow shows a migration intro card in the Migrate job, and migration completion opens the job-complete dialog
+  after the health check.
+
+### Fixed/notes
+
+- Sidebar regrouped for advanced mode; Template Pack stays reachable from All Tools.
+- `npx tsc --noEmit` clean; Rust `cargo test` 10/10.
+
 ## [3.0.0] — 2026-12-24 — STABLE
 
 First stable v3 release. Same feature set as v3.0.0-beta.15 (the pre-stable audit fixed duplicate Live Preview,

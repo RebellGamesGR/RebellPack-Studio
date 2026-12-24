@@ -2,13 +2,16 @@ import { useEffect } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, baseName } from "./api";
 import { Icon, type IconName } from "./components/Icon";
-import { ConfirmHost, PackIntentModal, ToastHost, UpdateHost, WelcomeModal } from "./components/Overlays";
+import { ConfirmHost, JobCompleteModal, PackIntentModal, ToastHost, UpdateHost, WelcomeModal } from "./components/Overlays";
 import About from "./pages/About";
 import Backups from "./pages/Backups";
+import ChangeVersion from "./pages/ChangeVersion";
+import CreatePack from "./pages/CreatePack";
 import Dashboard from "./pages/Dashboard";
 import Deploy from "./pages/Deploy";
 import Guide from "./pages/Guide";
 import GuiTools from "./pages/GuiTools";
+import Home from "./pages/Home";
 import Hygiene from "./pages/Hygiene";
 import Inspector from "./pages/Inspector";
 import Models from "./pages/Models";
@@ -20,43 +23,40 @@ import Tools from "./pages/Tools";
 import Validate from "./pages/Validate";
 import Vanilla from "./pages/Vanilla";
 import Workflow from "./pages/Workflow";
-import { StudioProvider, useStudio, type PageId } from "./store";
+import { JOBS, StudioProvider, useStudio, type PageId } from "./store";
 
-const NAV: { section: string; items: { id: PageId; label: string; icon: IconName }[] }[] = [
-  {
-    section: "Workspace",
-    items: [
-      { id: "dashboard", label: "Dashboard", icon: "dashboard" },
-      { id: "workflow", label: "Workflow", icon: "workflow" },
-      { id: "tools", label: "All Tools", icon: "tools" },
-    ],
-  },
-  {
-    section: "Pack tools",
-    items: [
-      { id: "validate", label: "Validator", icon: "shield" },
-      { id: "textures", label: "Texture Browser", icon: "image" },
-      { id: "editor", label: "Texture Editor", icon: "pencil" },
-      { id: "models", label: "Model Editor", icon: "braces" },
-      { id: "hygiene", label: "Pack Hygiene", icon: "sparkles" },
-      { id: "inspector", label: "Inspector", icon: "search" },
-      { id: "gui", label: "GUI Tools", icon: "layout" },
-      { id: "repair", label: "Diff & Repair", icon: "hammer" },
-      { id: "backups", label: "Backups", icon: "archive" },
-      { id: "vanilla", label: "Vanilla Library", icon: "globe" },
-      { id: "deploy", label: "Deploy & Pack Info", icon: "send" },
-    ],
-  },
-  {
-    section: "Help",
-    items: [
-      { id: "guide", label: "Workflow Guide", icon: "book" },
-      { id: "about", label: "About", icon: "info" },
-    ],
-  },
+const ITEMS: Record<PageId, { label: string; icon: IconName }> = {
+  home: { label: "Home", icon: "dashboard" },
+  dashboard: { label: "Dashboard", icon: "dashboard" },
+  workflow: { label: "Workflow", icon: "workflow" },
+  tools: { label: "All Tools", icon: "tools" },
+  validate: { label: "Validator", icon: "shield" },
+  textures: { label: "Texture Browser", icon: "image" },
+  editor: { label: "Texture Editor", icon: "pencil" },
+  models: { label: "Model Editor", icon: "braces" },
+  hygiene: { label: "Pack Hygiene", icon: "sparkles" },
+  inspector: { label: "Inspector", icon: "search" },
+  gui: { label: "GUI Tools", icon: "layout" },
+  repair: { label: "Diff & Repair", icon: "hammer" },
+  backups: { label: "Backups", icon: "archive" },
+  vanilla: { label: "Vanilla Library", icon: "globe" },
+  deploy: { label: "Deploy & Pack Info", icon: "send" },
+  template: { label: "Template Pack", icon: "plus" },
+  guide: { label: "Workflow Guide", icon: "book" },
+  about: { label: "About", icon: "info" },
+  create: { label: "New Pack", icon: "plus" },
+  version: { label: "Change Version", icon: "sliders" },
+};
+
+const NAV: { section: string; items: PageId[] }[] = [
+  { section: "Start", items: ["home", "dashboard", "workflow", "tools"] },
+  { section: "Edit", items: ["textures", "editor", "models", "hygiene", "inspector", "gui", "vanilla"] },
+  { section: "Check & ship", items: ["validate", "repair", "backups", "deploy"] },
+  { section: "Help", items: ["guide", "about"] },
 ];
 
 const META: Record<PageId, { title: string; subtitle: string }> = {
+  home: { title: "Home", subtitle: "What do you want to do?" },
   dashboard: { title: "Dashboard", subtitle: "Overview and pack status" },
   workflow: { title: "Workflow", subtitle: "One-window guided actions" },
   tools: { title: "All Tools", subtitle: "Every studio tool in one place" },
@@ -74,10 +74,18 @@ const META: Record<PageId, { title: string; subtitle: string }> = {
   hygiene: { title: "Pack Hygiene", subtitle: "References, unused textures, duplicates and refactors" },
   vanilla: { title: "Vanilla Library", subtitle: "Browse official vanilla assets and override them" },
   deploy: { title: "Deploy & Pack Info", subtitle: "Install into a launcher and edit pack.mcmeta" },
+  create: { title: "New Pack", subtitle: "Create a pack from a template, from vanilla or by cloning" },
+  version: { title: "Change Version", subtitle: "Update the pack format or migrate an old pack" },
 };
 
 function renderPage(page: PageId) {
   switch (page) {
+    case "home":
+      return <Home />;
+    case "create":
+      return <CreatePack />;
+    case "version":
+      return <ChangeVersion />;
     case "dashboard":
       return <Dashboard />;
     case "workflow":
@@ -116,8 +124,30 @@ function renderPage(page: PageId) {
 }
 
 function Shell() {
-  const { page, navigate, packDir, importPack, unloadPack, selectPack, dark, toggleTheme, status, busy, summary, appVersion, update, checkForUpdates, addLog, showToast } = useStudio();
+  const {
+    page,
+    navigate,
+    packDir,
+    importPack,
+    unloadPack,
+    selectPack,
+    dark,
+    toggleTheme,
+    status,
+    busy,
+    summary,
+    appVersion,
+    update,
+    checkForUpdates,
+    addLog,
+    showToast,
+    advanced,
+    setAdvanced,
+    job,
+    exitJob,
+  } = useStudio();
   const meta = META[page];
+  const guided = job !== null && !advanced;
 
   // Drag & drop a pack folder (or ZIP) onto the window.
   useEffect(() => {
@@ -164,21 +194,101 @@ function Shell() {
         </div>
 
         <nav className="nav">
-          {NAV.map((group) => (
-            <div key={group.section} className="nav-group">
-              <div className="nav-section">{group.section}</div>
-              {group.items.map((item) => (
-                <button
-                  key={item.id}
-                  className={`nav-item ${page === item.id ? "active" : ""}`}
-                  onClick={() => navigate(item.id)}
-                >
-                  <Icon name={item.icon} size={17} />
-                  <span>{item.label}</span>
+          {guided && job ? (
+            <>
+              <div className="nav-group">
+                <div className="nav-section">Current job</div>
+                <div className="nav-job">
+                  <div className="nav-job-title">{JOBS[job].title}</div>
+                  <div className="nav-job-sub">Guided — only this job&#39;s tools are shown</div>
+                </div>
+              </div>
+              <div className="nav-group">
+                <div className="nav-section">This job</div>
+                {JOBS[job].pages.map((id) => (
+                  <button
+                    key={id}
+                    className={`nav-item ${page === id ? "active" : ""}`}
+                    onClick={() => navigate(id)}
+                  >
+                    <Icon name={ITEMS[id].icon} size={17} />
+                    <span>{ITEMS[id].label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="nav-group nav-group-end">
+                <button className="nav-ghost" onClick={exitJob}>
+                  <Icon name="workflow" size={15} /> Change job
                 </button>
+                <button className="nav-ghost" onClick={() => setAdvanced(true)}>
+                  <Icon name="tools" size={15} /> Show all tools
+                </button>
+              </div>
+            </>
+          ) : !advanced ? (
+            <>
+              <div className="nav-group">
+                <button
+                  className={`nav-item ${page === "home" ? "active" : ""}`}
+                  onClick={() => navigate("home")}
+                >
+                  <Icon name="dashboard" size={17} />
+                  <span>Home — choose a job</span>
+                </button>
+              </div>
+              <div className="nav-group">
+                <div className="nav-section">Quick access</div>
+                <button
+                  className={`nav-item ${page === "dashboard" ? "active" : ""}`}
+                  onClick={() => navigate("dashboard")}
+                >
+                  <Icon name="dashboard" size={17} />
+                  <span>Dashboard</span>
+                </button>
+                <button
+                  className={`nav-item ${page === "workflow" ? "active" : ""}`}
+                  onClick={() => navigate("workflow")}
+                >
+                  <Icon name="workflow" size={17} />
+                  <span>Workflow</span>
+                </button>
+              </div>
+              <div className="nav-group nav-group-end">
+                <button className="nav-ghost" onClick={() => setAdvanced(true)}>
+                  <Icon name="tools" size={15} /> Show all tools
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {NAV.map((group) => (
+                <div key={group.section} className="nav-group">
+                  <div className="nav-section">{group.section}</div>
+                  {group.items.map((id) => (
+                    <button
+                      key={id}
+                      className={`nav-item ${page === id ? "active" : ""}`}
+                      onClick={() => navigate(id)}
+                    >
+                      <Icon name={ITEMS[id].icon} size={17} />
+                      <span>{ITEMS[id].label}</span>
+                    </button>
+                  ))}
+                </div>
               ))}
-            </div>
-          ))}
+              <div className="nav-group nav-group-end">
+                <button
+                  className="nav-ghost"
+                  onClick={() => {
+                    setAdvanced(false);
+                    exitJob();
+                  }}
+                >
+                  <Icon name="workflow" size={15} /> Back to jobs
+                </button>
+              </div>
+            </>
+          )}
         </nav>
 
         <div className="sidebar-foot">
@@ -208,7 +318,19 @@ function Shell() {
       <div className="main">
         <header className="topbar">
           <div className="topbar-title">
-            <h1>{meta.title}</h1>
+            <div className="topbar-title-row">
+              <h1>{meta.title}</h1>
+              {job && (
+                <span className="job-badge" title={`Current job: ${JOBS[job].title}`}>
+                  <Icon name="workflow" size={13} /> {JOBS[job].short}
+                </span>
+              )}
+              {advanced && (
+                <span className="job-badge job-badge-adv">
+                  <Icon name="tools" size={13} /> All tools
+                </span>
+              )}
+            </div>
             <p>{meta.subtitle}</p>
           </div>
           <div className="topbar-right">
@@ -249,6 +371,7 @@ function Shell() {
       <ToastHost />
       <UpdateHost />
       <PackIntentModal />
+      <JobCompleteModal />
       <WelcomeModal />
     </div>
   );

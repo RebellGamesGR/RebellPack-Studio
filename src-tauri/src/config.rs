@@ -24,6 +24,12 @@ pub struct Config {
     /// Folder the user picked manually as a deploy target (resolved to its `resourcepacks` dir).
     #[serde(default)]
     pub custom_resourcepacks: String,
+    /// v4: full tool sidebar (advanced mode) instead of the job-guided sidebar.
+    #[serde(default)]
+    pub advanced_mode: bool,
+    /// v4: recently opened pack folders, newest first (Home screen "Open recent").
+    #[serde(default)]
+    pub recent_packs: Vec<String>,
 }
 
 impl Default for Config {
@@ -35,6 +41,8 @@ impl Default for Config {
             auto_check_updates: true,
             skip_version: String::new(),
             custom_resourcepacks: String::new(),
+            advanced_mode: false,
+            recent_packs: Vec::new(),
         }
     }
 }

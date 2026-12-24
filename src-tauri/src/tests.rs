@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::pngutil;
 use crate::{
-    anim, backup, data, diff, export, fsutil, gui, hygiene, inspect, launchers, migrate, model, packmeta, preview,
+    anim, backup, data, diff, export, fsutil, gui, hygiene, inspect, launchers, migrate, model, newpack, packmeta, preview,
     repair, template, texture, validate, ziputil,
 };
 
@@ -645,6 +645,59 @@ fn v3_hygiene_animation_packmeta_preview_and_deploy() {
     let unpacked = launchers::unpack_zip(&p(&zip_src)).unwrap();
     assert!(Path::new(&unpacked).join("pack.mcmeta").is_file());
     assert!(launchers::deploy_pack(&p(&rp), &p(&tmp.join("nope.zip"))).is_err());
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+
+#[test]
+fn new_pack_empty_clone_and_guards() {
+    let tmp = scratch("newpack");
+    let parent = tmp.join("out");
+    fs::create_dir_all(&parent).unwrap();
+
+    // empty base: skeleton + pack.mcmeta + generated 128x128 icon
+    let r = newpack::create_new_pack(&p(&parent), "My Test Pack!", "", "empty", None).unwrap();
+    assert_eq!(r.base, "empty");
+    let root = PathBuf::from(&r.dir);
+    assert!(root.join("pack.mcmeta").is_file());
+    assert!(root.join("pack.png").is_file());
+    assert_eq!(pngutil::file_dims(&root.join("pack.png")).unwrap(), (128, 128));
+    assert!(root.join("assets/minecraft/textures/block").is_dir());
+    assert!(root.join("assets/minecraft/models/item").is_dir());
+    assert!(root.join("assets/minecraft/items").is_dir());
+    let meta: serde_json::Value = serde_json::from_str(&fs::read_to_string(root.join("pack.mcmeta")).unwrap()).unwrap();
+    assert_eq!(meta["pack"]["min_format"], 97);
+    assert_eq!(meta["pack"]["max_format"], 104);
+    assert_eq!(
+        meta["pack"]["description"],
+        "My Test Pack — created with RebellPack Studio",
+        "description defaults from the cleaned name"
+    );
+
+    // creating again with the same name must not overwrite the first pack
+    let r2 = newpack::create_new_pack(&p(&parent), "My Test Pack!", "second", "empty", None).unwrap();
+    assert_ne!(r.dir, r2.dir);
+    assert!(Path::new(&r2.dir).is_dir());
+    assert_eq!(r2.name, "My Test Pack", "names are cleaned to safe characters");
+
+    // clone: copies the whole folder, keeps its own pack.mcmeta
+    let clone_parent = tmp.join("clone_out");
+    fs::create_dir_all(&clone_parent).unwrap();
+    let c = newpack::create_new_pack(&p(&clone_parent), "Clone", "", "clone", Some(&r.dir)).unwrap();
+    assert_eq!(c.base, "clone");
+    let croot = PathBuf::from(&c.dir);
+    assert!(croot.join("pack.mcmeta").is_file());
+    assert!(croot.join("assets/minecraft/textures/block").is_dir());
+    assert!(c.copied >= 2, "clone copies files (mcmeta, icon, README)");
+
+    // cloning into itself is refused
+    let bad = newpack::create_new_pack(&r.dir, "Inner", "", "clone", Some(&r.dir));
+    assert!(bad.is_err());
+
+    // unknown base and missing parent folder are refused
+    assert!(newpack::create_new_pack(&p(&parent), "X", "", "weird", None).is_err());
+    assert!(newpack::create_new_pack(&p(&tmp.join("nope")), "X", "", "empty", None).is_err());
 
     let _ = fs::remove_dir_all(&tmp);
 }

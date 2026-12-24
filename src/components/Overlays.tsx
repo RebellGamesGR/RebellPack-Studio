@@ -228,3 +228,46 @@ export function WelcomeModal() {
     </Modal>
   );
 }
+
+
+export function JobCompleteModal() {
+  const { jobDone, dismissJobDone, exitJob } = useStudio();
+  if (!jobDone) return null;
+  const { title, message, actions } = jobDone;
+  return (
+    <Modal
+      title={title}
+      onClose={dismissJobDone}
+      footer={
+        <>
+          <button
+            className="btn btn-ghost intent-close"
+            onClick={() => {
+              dismissJobDone();
+              exitJob();
+            }}
+          >
+            Close
+          </button>
+          {actions.map((a, i) => (
+            <button
+              key={i}
+              className={a.primary ? "btn btn-primary" : "btn btn-ghost"}
+              onClick={() => {
+                dismissJobDone();
+                void a.run();
+              }}
+            >
+              {a.label}
+            </button>
+          ))}
+        </>
+      }
+    >
+      <div className="intent-body">
+        <p className="confirm-text">{message ?? "The job is complete."}</p>
+        <p className="muted small">Pick what to do next, or close to go back to the home screen.</p>
+      </div>
+    </Modal>
+  );
+}

@@ -5,6 +5,9 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { api, baseName, errText, getAppVersion, pickFolder, type Config, type PackSummary, type ValidateResult } from "./api";
 
 export type PageId =
+  | "home"
+  | "create"
+  | "version"
   | "dashboard"
   | "workflow"
   | "tools"
@@ -22,6 +25,61 @@ export type PageId =
   | "hygiene"
   | "vanilla"
   | "deploy";
+
+// ---- v4: jobs (guided mode) ----
+
+export type JobKind = "migrate" | "create" | "edit" | "validate" | "version";
+
+export type JobDef = {
+  kind: JobKind;
+  title: string;
+  short: string;
+  /** first page opened when the job starts */
+  page: PageId;
+  /** pages shown in the guided sidebar, in order */
+  pages: PageId[];
+};
+
+export const JOBS: Record<JobKind, JobDef> = {
+  migrate: {
+    kind: "migrate",
+    title: "Migrate an older pack",
+    short: "Migrate",
+    page: "workflow",
+    pages: ["workflow", "validate", "textures", "models", "deploy"],
+  },
+  create: {
+    kind: "create",
+    title: "Create a new pack",
+    short: "Create",
+    page: "create",
+    pages: ["create", "textures", "models", "validate", "deploy"],
+  },
+  edit: {
+    kind: "edit",
+    title: "Open and edit a pack",
+    short: "Edit",
+    page: "dashboard",
+    pages: ["dashboard", "textures", "editor", "models", "gui", "hygiene", "validate", "vanilla", "deploy"],
+  },
+  validate: {
+    kind: "validate",
+    title: "Validate a pack",
+    short: "Validate",
+    page: "validate",
+    pages: ["validate", "repair", "hygiene"],
+  },
+  version: {
+    kind: "version",
+    title: "Change a pack's version",
+    short: "Version",
+    page: "version",
+    pages: ["version", "deploy"],
+  },
+};
+
+export type JobAction = { label: string; primary?: boolean; run: () => void | Promise<void> };
+export type JobDone = { title: string; message?: string; actions: JobAction[] };
 
 export type LogKind = "info" | "ok" | "warn" | "error" | "cmd";
 export type LogLine = { id: number; time: string; kind: LogKind; text: string };
@@ -55,6 +113,8 @@ const DEFAULT_CONFIG: Config = {
   auto_check_updates: true,
   skip_version: "",
   custom_resourcepacks: "",
+  advanced_mode: false,
+  recent_packs: [],
 };
 
 type StudioContextValue = {
@@ -103,6 +163,19 @@ type StudioContextValue = {
   openWelcome: () => void;
   closeWelcome: () => void;
 
+  // ---- v4: jobs / guided mode ----
+  /** Advanced mode: full sidebar with every tool (persisted as config.advanced_mode). */
+  advanced: boolean;
+  setAdvanced: (value: boolean) => void;
+  /** Active job (guided mode) or null on the Home screen / in advanced mode. */
+  job: JobKind | null;
+  startJob: (kind: JobKind) => void;
+  exitJob: () => void;
+  /** Job-complete dialog: contextual next steps shown when a job finishes. */
+  jobDone: JobDone | null;
+  completeJob: (done: JobDone) => void;
+  dismissJobDone: () => void;
+
   /** Texture the Browser asked the Texture Editor to open (pack-relative), cleared once consumed. */
   pendingTexture: string | null;
   setPendingTexture: (rel: string | null) => void;
@@ -122,7 +195,7 @@ function clock(): string {
 }
 
 export function StudioProvider({ children }: { children: ReactNode }) {
-  const [page, setPage] = useState<PageId>("dashboard");
+  const [page, setPage] = useState<PageId>("home");
   const [config, setConfig] = useState<Config | null>(null);
   const [packDir, setPackDirState] = useState("");
   const [summary, setSummary] = useState<PackSummary | null>(null);
@@ -136,6 +209,8 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<Toast | null>(null);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [pendingTexture, setPendingTexture] = useState<string | null>(null);
+  const [job, setJob] = useState<JobKind | null>(null);
+  const [jobDone, setJobDone] = useState<JobDone | null>(null);
   const [intentPack, setIntentPack] = useState<{ dir: string; name: string; legacy: boolean } | null>(null);
   const [appVersion, setAppVersion] = useState("");
   const [update, setUpdate] = useState<UpdateInfo>({ status: "idle" });
@@ -143,6 +218,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const idRef = useRef(1);
   const configRef = useRef<Config | null>(null);
   const packDirRef = useRef("");
+  const jobRef = useRef<JobKind | null>(null);
   const confirmResolver = useRef<((ok: boolean) => void) | null>(null);
   const toastTimer = useRef<number | null>(null);
   const updateRef = useRef<Update | null>(null);
@@ -243,7 +319,13 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       const clean = dir.replace(/[\\/]+$/, "");
       packDirRef.current = clean;
       setPackDirState(clean);
-      updateConfig({ last_pack: clean });
+      if (!clean) {
+        updateConfig({ last_pack: "" });
+        return;
+      }
+      const recent = configRef.current?.recent_packs ?? [];
+      const nextRecent = [clean, ...recent.filter((p) => p !== clean)].slice(0, 8);
+      updateConfig({ last_pack: clean, recent_packs: nextRecent });
     },
     [updateConfig],
   );
@@ -263,6 +345,8 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       applyPackDir(dir);
       addLog(`Pack selected: ${dir}`, "cmd");
       setStatus(`Pack selected: ${baseName(dir)}`);
+      // In a guided job the job itself states the intent, so no "what do you want to do?" prompt.
+      if (jobRef.current) return;
       api
         .isLegacyPack(dir)
         .then((legacy) => setIntentPack({ dir, name: baseName(dir), legacy }))
@@ -349,6 +433,24 @@ export function StudioProvider({ children }: { children: ReactNode }) {
           );
           return r;
         });
+        if (res && jobRef.current === "validate") {
+          const clean = res.errors === 0;
+          setJobDone({
+            title: clean ? "Validation passed" : "Validation found problems",
+            message: clean
+              ? `${res.warnings} warning(s) and no errors — the pack looks healthy.`
+              : `${res.errors} error(s) and ${res.warnings} warning(s) need attention.`,
+            actions: clean
+              ? [
+                  { label: "Open the editors", run: () => setPage("textures") },
+                  { label: "Export & deploy", primary: true, run: () => setPage("deploy") },
+                ]
+              : [
+                  { label: "Open the editors", run: () => setPage("textures") },
+                  { label: "Review & repair", primary: true, run: () => setPage("repair") },
+                ],
+          });
+        }
         return res ?? null;
       } finally {
         setValidationLoading(false);
@@ -373,6 +475,34 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const navigate = useCallback((p: PageId) => setPage(p), []);
+
+  const setAdvanced = useCallback(
+    (value: boolean) => {
+      updateConfig({ advanced_mode: value });
+    },
+    [updateConfig],
+  );
+
+  const startJob = useCallback(
+    (kind: JobKind) => {
+      jobRef.current = kind;
+      setJob(kind);
+      // a job always opens in guided mode
+      if (configRef.current?.advanced_mode) updateConfig({ advanced_mode: false });
+      setPage(JOBS[kind].page);
+      addLog(`Job started: ${JOBS[kind].title}`, "cmd");
+    },
+    [addLog, updateConfig],
+  );
+
+  const exitJob = useCallback(() => {
+    jobRef.current = null;
+    setJob(null);
+    setPage("home");
+  }, []);
+
+  const completeJob = useCallback((done: JobDone) => setJobDone(done), []);
+  const dismissJobDone = useCallback(() => setJobDone(null), []);
 
   const toggleTheme = useCallback(() => {
     updateConfig({ dark_mode: !(configRef.current?.dark_mode ?? true) });
@@ -538,6 +668,14 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       closeWelcome,
       pendingTexture,
       setPendingTexture,
+      advanced: config?.advanced_mode ?? false,
+      setAdvanced,
+      job,
+      startJob,
+      exitJob,
+      jobDone,
+      completeJob,
+      dismissJobDone,
       appVersion,
       update,
       checkForUpdates,
@@ -549,7 +687,8 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       page, navigate, config, updateConfig, dark, toggleTheme, packDir, setPackDir, selectPack,
       importPack, unloadPack, intentPack, dismissIntent, summary, summaryLoading, refreshSummary, validation, validationLoading, runValidate,
       log, addLog, clearLog, status, busyCount, run, confirmReq, confirm, resolveConfirm,
-      toast, showToast, welcomeOpen, openWelcome, closeWelcome, pendingTexture,
+      toast, showToast, welcomeOpen, openWelcome, closeWelcome, pendingTexture, setAdvanced,
+      job, startJob, exitJob, jobDone, completeJob, dismissJobDone, updateConfig,
       appVersion, update, checkForUpdates, installUpdate, skipUpdate, dismissUpdate,
     ],
   );
