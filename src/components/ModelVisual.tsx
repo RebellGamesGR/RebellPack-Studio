@@ -1078,6 +1078,29 @@ export function ModelVisual({
     patchSelected({ faces });
   };
 
+  /** Quick per-face tool: cycle this face through (no texture) → #var1 → #var2 … wrapping round. */
+  const cycleFaceTexture = (fn: FaceName) => {
+    if (!el) return;
+    const cur = el.faces?.[fn]?.texture ?? "";
+    const opts = ["", ...varNames.map((v) => `#${v}`)];
+    const idx = opts.indexOf(cur);
+    const next = opts[(idx + 1) % opts.length];
+    setFace(fn, { texture: next || undefined });
+  };
+
+  const allFacesOn = () => {
+    if (!el) return;
+    const useVar = allFaceVar || defaultTex();
+    const faces: Record<string, Face> = { ...(el.faces ?? {}) };
+    for (const fn of FACES) if (!faces[fn]) faces[fn] = { texture: useVar ?? undefined };
+    patchSelected({ faces });
+  };
+
+  const allFacesOff = () => {
+    if (!el) return;
+    patchSelected({ faces: {} });
+  };
+
   const varNames = Object.keys(textures);
   const el = sel !== null ? elements[sel] : null;
   const fromV = el ? num3(el.from, [0, 0, 0]) : [0, 0, 0];
@@ -1392,6 +1415,30 @@ export function ModelVisual({
                 <button className="btn btn-ghost btn-sm" onClick={applyAllFaces} title="Give all six faces this texture">
                   Apply
                 </button>
+                <button className="btn btn-ghost btn-sm" onClick={allFacesOn} title="Turn every face on">
+                  All on
+                </button>
+                <button className="btn btn-ghost btn-sm" onClick={allFacesOff} title="Turn every face off">
+                  All off
+                </button>
+              </div>
+              <div className="mv-face-cycle" title="Quick per-face tool: click a face to cycle its texture variable (off → #var1 → #var2 …)">
+                {FACES.map((fn) => {
+                  const fc = el.faces?.[fn];
+                  const on = Boolean(fc);
+                  const short = fn === "north" ? "N" : fn === "south" ? "S" : fn === "east" ? "E" : fn === "west" ? "W" : fn === "up" ? "U" : "D";
+                  return (
+                    <button
+                      key={fn}
+                      className={`mv-fbtn ${on ? "on" : ""}`}
+                      onClick={() => cycleFaceTexture(fn)}
+                      title={`${fn}: ${fc?.texture ? fc.texture : on ? "no texture" : "face off"} — click to cycle`}
+                    >
+                      <span className="mv-fbtn-name">{short}</span>
+                      <span className="mv-fbtn-var">{on ? fc?.texture ?? "—" : "off"}</span>
+                    </button>
+                  );
+                })}
               </div>
               <div className="mv-faces">
                 {FACES.map((fn) => {

@@ -34,6 +34,111 @@ export function assetsRelToListRel(assetsRel: string): string {
 
 type ModelModalState = { mode: "gallery" } | { mode: "import"; source: string };
 
+type NameModalState = { mode: "duplicate" | "rename"; rel: string };
+
+/** Duplicate or rename a model file in the pack (a copy is written, then the old file is removed on rename). */
+function ModelNameModal({
+  packDir,
+  state,
+  onClose,
+  onDone,
+}: {
+  packDir: string;
+  state: NameModalState;
+  onClose: () => void;
+  onDone: (newRel: string) => void;
+}) {
+  const { busy } = useStudio();
+  const dir = state.rel.includes("/") ? state.rel.slice(0, state.rel.lastIndexOf("/") + 1) : "";
+  const base = baseName(state.rel).replace(/\.json$/i, "");
+  const [name, setName] = useState(state.mode === "duplicate" ? `${base}_copy` : base);
+  const [error, setError] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+
+  const clean = name.trim().replace(/\.json$/i, "").replace(/[^A-Za-z0-9_.-]/g, "_");
+  const newRel = `${dir}${clean}.json`;
+  const unchanged = state.mode === "rename" && newRel === state.rel;
+  const valid = clean.length > 0 && clean !== "." && clean !== ".." && !unchanged;
+
+  const submit = async () => {
+    if (!valid || working) return;
+    setWorking(true);
+    setError(null);
+    try {
+      const fromAbs = modelPackPath(packDir, state.rel);
+      const toAbs = modelPackPath(packDir, newRel);
+      let exists = false;
+      try {
+        await api.readText(toAbs);
+        exists = true;
+      } catch {
+        exists = false;
+      }
+      if (exists) {
+        setError(`“${newRel}” already exists in the pack — pick another name.`);
+        return;
+      }
+      await api.copyFile(fromAbs, toAbs);
+      if (state.mode === "rename") {
+        await api.deletePackFile(packDir, modelAssetsRel(state.rel));
+      }
+      onDone(newRel);
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={state.mode === "duplicate" ? "Duplicate model" : "Rename model"}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn btn-ghost intent-close" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" onClick={() => void submit()} disabled={!valid || working || busy}>
+            <Icon name={state.mode === "duplicate" ? "plus" : "check"} size={15} />
+            {state.mode === "duplicate" ? "Duplicate" : "Rename"}
+          </button>
+        </>
+      }
+    >
+      <div className="form-grid">
+        <div className="field">
+          <span className="field-label">Original</span>
+          <div className="field-value mono small" title={state.rel}>
+            {state.rel}
+          </div>
+        </div>
+        <label className="field">
+          <span className="field-label">
+            New file name — saved as <span className="mono">{newRel || "…"}</span>
+          </span>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            spellCheck={false}
+            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void submit();
+            }}
+          />
+        </label>
+      </div>
+      {unchanged && <div className="muted small">Type a different name to rename the file.</div>}
+      {error && <div className="error-card">{error}</div>}
+      <div className="muted small">
+        {state.mode === "duplicate"
+          ? "The model file is copied in the same folder; the original is untouched. Change its textures afterwards in the editor."
+          : "The file is moved to the new name. Texture and model references written by hand elsewhere are not rewritten."}
+      </div>
+    </Modal>
+  );
+}
+
 function NewModelModal({
   packDir,
   initial,
@@ -204,6 +309,7 @@ export default function Models(props?: { initialRel?: string }) {
   const [modelModal, setModelModal] = useState<ModelModalState | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [bbPath, setBbPath] = useState<string | null>(null);
+  const [nameModal, setNameModal] = useState<NameModalState | null>(null);
   const { menu, open: openMenu, close: closeMenu } = useContextMenu();
   const undoRef = useRef<string[]>([]);
   const loadedFor = useRef("");
@@ -618,6 +724,29 @@ export default function Models(props?: { initialRel?: string }) {
     }
   };
 
+  const copyModelJson = async (m: { rel: string; src: "pack" | "vanilla" }) => {
+    if (!packDir) return;
+    try {
+      const text = current === m.rel ? content : (await api.readModelSource(packDir, m.rel)).text;
+      const ok = await copyText(text);
+      showToast(ok ? "Model JSON copied to the clipboard" : "Could not copy the JSON", ok ? "ok" : "error");
+    } catch (e) {
+      showToast(errText(e), "error");
+    }
+  };
+
+  const handleNamed = async (newRel: string) => {
+    const wasRename = nameModal?.mode === "rename";
+    const oldRel = nameModal?.rel ?? "";
+    setNameModal(null);
+    if (!packDir) return;
+    await loadModels(packDir);
+    await handleSelect(newRel);
+    refreshSummary();
+    addLog(wasRename ? `Renamed ${oldRel} → ${newRel}` : `Duplicated ${oldRel} → ${newRel}`, "ok");
+    showToast(wasRename ? `Renamed to ${baseName(newRel)}` : `Created ${baseName(newRel)}`, "ok");
+  };
+
   const modelMenu = (m: { rel: string; src: "pack" | "vanilla" }): MenuItem[] => {
     const inPack = m.src === "pack";
     return [
@@ -647,6 +776,13 @@ export default function Models(props?: { initialRel?: string }) {
         disabled: !inPack || !bbPath,
         onClick: () => void openInBlockbench(m),
       },
+      {
+        label: "Copy JSON",
+        icon: "file",
+        onClick: () => void copyModelJson(m),
+      },
+      { label: "Duplicate…", icon: "plus", disabled: !inPack, onClick: () => setNameModal({ mode: "duplicate", rel: m.rel }) },
+      { label: "Rename…", icon: "pencil", disabled: !inPack, onClick: () => setNameModal({ mode: "rename", rel: m.rel }) },
       { sep: true },
       {
         label: "Reveal in Explorer",
@@ -1018,6 +1154,9 @@ export default function Models(props?: { initialRel?: string }) {
       <ContextMenuView menu={menu} onClose={closeMenu} />
       {modelModal && packDir && (
         <NewModelModal packDir={packDir} initial={modelModal} onClose={() => setModelModal(null)} onCreated={(rel) => void handleModelCreated(rel)} />
+      )}
+      {nameModal && packDir && (
+        <ModelNameModal packDir={packDir} state={nameModal} onClose={() => setNameModal(null)} onDone={(rel) => void handleNamed(rel)} />
       )}
 
     </div>

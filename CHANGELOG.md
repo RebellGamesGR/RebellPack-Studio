@@ -2,6 +2,31 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.3.0-beta.2] — 2026-12-24 — BETA
+
+Completes v4.3 "Models and Export": model file management from the list and per-face quick tools in the visual editor.
+
+### Model list: duplicate, rename, copy JSON
+
+- Context menu additions (Model Editor list): **Duplicate…** and **Rename…** open a small dialog (pre-filled name,
+  collision check — it refuses to overwrite an existing file, names sanitised to safe characters). Duplicate copies
+  the model in the same folder; Rename moves the file (copy + delete) and keeps editing the new file. **Copy JSON**
+  puts the model's JSON text on the clipboard — works for vanilla entries too (read from the client jar).
+- After either action the list reloads and the new model is opened; the log records `Duplicated … → …` /
+  `Renamed … → …`.
+
+### Per-face quick tools (visual Model Editor)
+
+- A row of six compact face buttons (**N S E W U D**) above the face table: each shows whether the face is on and which
+  texture variable it uses; **click to cycle** that face through off → #var1 → #var2 → … without touching the dropdowns.
+- **All on** / **All off** buttons turn every face on (with the chosen/first texture) or off in one click — handy on
+  freshly copied parent geometry.
+
+### Notes
+
+- `npx tsc --noEmit` clean; Rust suite 12/12. v4.3 is now feature-complete. Next: v4.4 (older migration targets,
+  data-driven rename maps) — or whatever you prefer first.
+
 ## [4.3.0-beta.1] — 2026-12-24 — BETA
 
 **Models and Export** — first v4.3 beta: multi-select ZIP export, export a model with its textures, Blockbench
