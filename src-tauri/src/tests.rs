@@ -845,8 +845,13 @@ fn migrate_to_older_targets_uses_version_layouts_and_pack_format() {
     let list = migrate::target_list();
     assert_eq!(list[0].id, data::CURRENT_TARGET_ID, "current target listed first");
     assert!(list.iter().any(|t| t.id == "1.20.1" && t.pack_format == Some(15)), "{list:?}");
+    assert!(list.iter().any(|t| t.id == "1.19.4" && t.pack_format == Some(13)), "{list:?}");
+    assert!(list.iter().any(|t| t.id == "1.18.2" && t.pack_format == Some(8)), "{list:?}");
     assert!(list.iter().any(|t| t.id == "1.16.5" && t.pack_format == Some(6)), "{list:?}");
     assert_eq!(list[0].pack_format, None);
+    // Targets are listed newest first after the current one.
+    let ids: Vec<&str> = list.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, vec!["26.4", "1.20.1", "1.19.4", "1.18.2", "1.16.5"], "{ids:?}");
 
     // Unknown target is rejected with the available ids.
     let err = migrate::migrate_pack(&p(&src), None, Some("1.7.10".into())).unwrap_err();
@@ -874,6 +879,19 @@ fn migrate_to_older_targets_uses_version_layouts_and_pack_format() {
     assert_eq!(m20.target, "1.20.1");
     let meta20 = fs::read_to_string(tmp.join("out20/pack.mcmeta")).unwrap();
     assert!(meta20.contains("\"pack_format\": 15"), "{meta20}");
+
+    // 1.19.4 (13) and 1.18.2 (8): pre-1.21 armour path, old cow fits, pack_format written.
+    for (id, fmt) in [("1.19.4", 13), ("1.18.2", 8)] {
+        let out = tmp.join(format!("out_{id}"));
+        let m = migrate::migrate_pack(&p(&src), Some(p(&out)), Some(id.into())).unwrap();
+        assert_eq!(m.target, id);
+        let meta = fs::read_to_string(out.join("pack.mcmeta")).unwrap();
+        assert!(meta.contains(&format!("\"pack_format\": {fmt}")), "{id}: {meta}");
+        assert!(out.join("assets/minecraft/textures/models/armor/diamond_layer_1.png").is_file(), "{id}: armour stays on the pre-1.21 path");
+        assert!(!out.join("assets/minecraft/textures/entity/equipment").exists(), "{id}: no equipment folder");
+        assert!(out.join("assets/minecraft/textures/entity/cow/cow.png").is_file(), "{id}: 1.12 cow fits");
+        assert!(out.join("assets/minecraft/textures/block/stone.png").is_file(), "{id}: block path");
+    }
 
     // The current 26.x target still moves armour to equipment and blocks the old cow.
     let m26 = migrate::migrate_pack(&p(&src), Some(p(&tmp.join("out26"))), None).unwrap();

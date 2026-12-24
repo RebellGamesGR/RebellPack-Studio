@@ -228,7 +228,7 @@ checkpoint before v4 work starts (or v4 work can begin straight away — your ca
   targets; the 1.12 cow fits 1.16.5/1.20.1 and is carried over (26.x still refuses it). New targets are added
   by appending a spec to TARGETS in the script and re-running it.
 - Vanilla-folder copy options in the new-pack wizard (if not already delivered in v4.0).
-- Any deferred editor utilities (clone/stamp, dither, outline).
+- ✅ Deferred editor utilities: **Stamp** clone-brush tool (T), **Dither** (50% checkerboard fill) and **Outline** — shipped in v4.5.0-beta.1, together with migration targets **1.19.4** and **1.18.2**.
 
 ---
 

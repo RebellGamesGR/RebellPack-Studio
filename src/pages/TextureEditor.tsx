@@ -4,7 +4,7 @@ import { api, baseName, emitPackChanged, errText, joinPath, myWindowLabel, type 
 import { Icon } from "../components/Icon";
 import { useStudio } from "../store";
 
-type Tool = "pencil" | "eraser" | "fill" | "picker" | "marquee" | "wand" | "line" | "rect" | "ellipse";
+type Tool = "pencil" | "eraser" | "fill" | "picker" | "marquee" | "wand" | "line" | "rect" | "ellipse" | "stamp";
 
 const TOOL_LABEL: Record<Tool, string> = {
   pencil: "Pencil",
@@ -16,6 +16,7 @@ const TOOL_LABEL: Record<Tool, string> = {
   line: "Line",
   rect: "Rect",
   ellipse: "Ellipse",
+  stamp: "Stamp",
 };
 const TOOL_KEYS: Record<Tool, string> = {
   pencil: "B",
@@ -27,10 +28,12 @@ const TOOL_KEYS: Record<Tool, string> = {
   line: "L",
   rect: "R",
   ellipse: "O",
+  stamp: "T",
 };
 const DRAW_TOOLS: Tool[] = ["pencil", "eraser", "fill", "picker"];
 const SELECT_TOOLS: Tool[] = ["marquee", "wand"];
 const SHAPE_TOOLS: Tool[] = ["line", "rect", "ellipse"];
+const STAMP_TOOLS: Tool[] = ["stamp"];
 
 type Adj = { hue: number; sat: number; light: number; bri: number; con: number };
 const ADJUST_SLIDERS: [keyof Adj, string, number, number][] = [
@@ -161,6 +164,7 @@ export default function TextureEditor() {
   const [dragBox, setDragBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const dragBoxRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
   const strokeRef = useRef<null | { kind: "marquee" | "shape"; start: [number, number]; base: Uint8ClampedArray | null }>(null);
+  const stampCellRef = useRef<string | null>(null);
   const clipRef = useRef<{ w: number; h: number; data: Uint8ClampedArray } | null>(null);
   const [clipCount, setClipCount] = useState(0);
 
@@ -757,6 +761,31 @@ export default function TextureEditor() {
     setStatus(`Pasted ${clip.w}×${clip.h} at ${ax}, ${ay}`);
   };
 
+  // ---- clone / stamp: place the copied selection centred on the clicked pixel (drag repeats) ----
+  const stampAt = (sx: number, sy: number) => {
+    const d = dataRef.current;
+    const clip = clipRef.current;
+    if (!d || !dims || !clip) return;
+    const ox = sx - (clip.w >> 1);
+    const oy = sy - (clip.h >> 1);
+    for (let y = 0; y < clip.h; y++) {
+      for (let x = 0; x < clip.w; x++) {
+        const tx = ox + x;
+        const ty = oy + y;
+        if (tx < 0 || ty < 0 || tx >= dims.w || ty >= dims.h) continue;
+        // Stamping is a clone-brush: it ignores the selection mask (the selection is the *source*
+        // that was copied), so the copied patch can be placed anywhere on the texture.
+        const si = (y * clip.w + x) * 4;
+        if (clip.data[si + 3] === 0) continue;
+        const di = (ty * dims.w + tx) * 4;
+        d[di] = clip.data[si];
+        d[di + 1] = clip.data[si + 1];
+        d[di + 2] = clip.data[si + 2];
+        d[di + 3] = clip.data[si + 3];
+      }
+    }
+  };
+
   // ---- pixel primitives (selection-aware) ----
   const setPixel = (x: number, y: number, rgba: [number, number, number, number]) => {
     const d = dataRef.current;
@@ -977,6 +1006,76 @@ export default function TextureEditor() {
     setStatus(kind === "invert" ? "Colours inverted" : kind === "desaturate" ? "Desaturated" : "Converted to grayscale");
   };
 
+  // ---- dither: 50% checkerboard of the current colour over the selection / whole texture ----
+  const applyDither = () => {
+    const d = dataRef.current;
+    if (!d || !dims) return;
+    const [r, g, b] = hexToRgb(color);
+    const m = maskRef.current;
+    const { w, h } = dims;
+    const targets: number[] = [];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (((x + y) & 1) !== 0) continue;
+        const p = y * w + x;
+        if (m && !m[p]) continue;
+        targets.push(p);
+      }
+    }
+    if (!targets.length) {
+      setStatus("Nothing to dither — select a larger area or clear the selection");
+      return;
+    }
+    pushUndo();
+    for (const p of targets) {
+      const i = p * 4;
+      d[i] = r;
+      d[i + 1] = g;
+      d[i + 2] = b;
+      d[i + 3] = 255;
+    }
+    setDirty(true);
+    setVersion((v) => v + 1);
+    setStatus(`Dither: ${targets.length} pixel(s) painted in ${color}`);
+  };
+
+  // ---- outline: 1-pixel border in the current colour around every opaque pixel ----
+  const outlinePixels = () => {
+    const d = dataRef.current;
+    if (!d || !dims) return;
+    const [r, g, b] = hexToRgb(color);
+    const m = maskRef.current;
+    const { w, h } = dims;
+    const solid = new Uint8Array(w * h);
+    for (let p = 0; p < w * h; p++) if (d[p * 4 + 3] > 0) solid[p] = 1;
+    const targets: number[] = [];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const p = y * w + x;
+        if (solid[p]) continue;
+        if (m && !m[p]) continue;
+        const touches =
+          (x > 0 && solid[p - 1]) || (x < w - 1 && solid[p + 1]) || (y > 0 && solid[p - w]) || (y < h - 1 && solid[p + w]);
+        if (touches) targets.push(p);
+      }
+    }
+    if (!targets.length) {
+      setStatus("Nothing to outline — no transparent pixel touches an opaque one");
+      return;
+    }
+    pushUndo();
+    for (const p of targets) {
+      const i = p * 4;
+      d[i] = r;
+      d[i + 1] = g;
+      d[i + 2] = b;
+      d[i + 3] = 255;
+    }
+    setDirty(true);
+    setVersion((v) => v + 1);
+    setStatus(`Outline added: ${targets.length} pixel(s) in ${color}`);
+  };
+
   const eraseSelection = () => {
     const d = dataRef.current;
     const m = maskRef.current;
@@ -1042,6 +1141,21 @@ export default function TextureEditor() {
       applyAt(p[0], p[1]);
       return;
     }
+    if (tool === "stamp") {
+      if (!clipRef.current) {
+        showToast("Copy a selection first (Copy or Ctrl+C) — then Stamp places it where you click", "info");
+        return;
+      }
+      pushUndo();
+      drawingRef.current = true;
+      stampCellRef.current = null;
+      setDirty(true);
+      stampCellRef.current = `${p[0]},${p[1]}`;
+      stampAt(p[0], p[1]);
+      setVersion((v) => v + 1);
+      setStatus(`Stamped ${clipRef.current.w}×${clipRef.current.h} at ${p[0]}, ${p[1]}`);
+      return;
+    }
     pushUndo();
     if (tool === "line" || tool === "rect" || tool === "ellipse") {
       const base = dataRef.current ? new Uint8ClampedArray(dataRef.current) : null;
@@ -1086,6 +1200,14 @@ export default function TextureEditor() {
       }
     }
     if (!drawingRef.current || !p) return;
+    if (tool === "stamp") {
+      const cell = `${p[0]},${p[1]}`;
+      if (stampCellRef.current === cell) return;
+      stampCellRef.current = cell;
+      stampAt(p[0], p[1]);
+      setVersion((v) => v + 1);
+      return;
+    }
     applyAt(p[0], p[1]);
   };
 
@@ -1108,6 +1230,7 @@ export default function TextureEditor() {
     }
     strokeRef.current = null;
     drawingRef.current = false;
+    stampCellRef.current = null;
   };
 
   // dashed black/white selection outline (marching ants) + live marquee preview
@@ -1198,6 +1321,7 @@ export default function TextureEditor() {
       else if (k === "l") setTool("line");
       else if (k === "r") setTool("rect");
       else if (k === "o") setTool("ellipse");
+      else if (k === "t") setTool("stamp");
       else if (k === "delete" || k === "backspace") {
         if (maskRef.current) { e.preventDefault(); eraseSelection(); }
       } else if (k === "escape") clearMask();
@@ -1482,6 +1606,18 @@ export default function TextureEditor() {
                     </button>
                   ))}
                 </div>
+                <div className="tool-buttons">
+                  {STAMP_TOOLS.map((t) => (
+                    <button
+                      key={t}
+                      className={`btn btn-sm ${tool === t ? "btn-primary" : "btn-ghost"}`}
+                      onClick={() => setTool(t)}
+                      title={`Stamp the copied selection at the click point — drag repeats (${TOOL_KEYS[t]})`}
+                    >
+                      {TOOL_LABEL[t]}
+                    </button>
+                  ))}
+                </div>
                 <label className="field-inline">
                   <span className="small muted">Colour</span>
                   <input
@@ -1614,6 +1750,8 @@ export default function TextureEditor() {
                 <button className="btn btn-ghost btn-sm" onClick={() => quickOp("invert")} disabled={adjustOpen} title="Invert colours (selection or whole texture)">Invert</button>
                 <button className="btn btn-ghost btn-sm" onClick={() => quickOp("desaturate")} disabled={adjustOpen}>Desaturate</button>
                 <button className="btn btn-ghost btn-sm" onClick={() => quickOp("grayscale")} disabled={adjustOpen}>Grayscale</button>
+                <button className="btn btn-ghost btn-sm" onClick={applyDither} disabled={adjustOpen} title="Fill a 50% checkerboard of the current colour over the selection (or whole texture)">Dither</button>
+                <button className="btn btn-ghost btn-sm" onClick={outlinePixels} disabled={adjustOpen} title="Add a 1-pixel outline in the current colour around every opaque pixel">Outline</button>
                 <button
                   className={`btn btn-sm ${adjustOpen ? "btn-primary" : "btn-ghost"}`}
                   onClick={() => (adjustOpen ? cancelAdjust() : openAdjust())}

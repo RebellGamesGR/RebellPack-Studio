@@ -2,6 +2,29 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.5.0-beta.1] — 2026-12-24 — BETA
+
+Editor utilities deferred from the v4 roadmap, plus two more migration targets.
+
+### Texture Editor utilities
+
+- **Stamp** (toolbar button or `T`): a clone-brush. With a copied selection (Copy / Ctrl+C) chosen, clicking
+  anywhere on the canvas places the copied pixels centred on that pixel; dragging stamps along the path (one undo
+  step per stroke). Respects the active selection, skips fully transparent source pixels, and explains itself if
+  the clipboard is empty.
+- **Dither**: fills a 50% checkerboard (`(x + y) even`) of the current brush colour over the selection or the whole
+  texture — the usual pixel-art dither fill. One undo step.
+- **Outline**: adds a 1-pixel outline in the current brush colour around every opaque pixel (4-neighbourhood),
+  restricted to the selection when one is active; never overwrites opaque pixels. One undo step.
+
+### More older migration targets
+
+- **Minecraft 1.19.4** (pack_format 13) and **Minecraft 1.18.2** (pack_format 8) added to the target list via
+  `scripts/build_target_profiles.py` (each 96 % rename coverage; 7,647 / 6,493 asset paths; 465 / 405 entity
+  textures). Target chooser now reads 26.4 · 1.20.1 · 1.19.4 · 1.18.2 · 1.16.5. Armour layers stay on the pre-1.21
+  `textures/models/armor/` path for both; the 1.12 cow fits both versions and is carried over. Rust test covers
+  both new targets (13/13).
+
 ## [4.4.0] — 2026-12-24 — STABLE
 
 First stable v4: Windows x64, Linux x64 and macOS universal builds in one release. Collects v4.0 (Home & jobs),

@@ -54,6 +54,22 @@ TARGETS = [
         "reorg": True,
     },
     {
+        "id": "1.18.2",
+        "version": "1.18.2",
+        "label": "Minecraft 1.18.2",
+        "packFormat": 8,
+        "mcmeta": "legacy",
+        "reorg": True,
+    },
+    {
+        "id": "1.19.4",
+        "version": "1.19.4",
+        "label": "Minecraft 1.19.4",
+        "packFormat": 13,
+        "mcmeta": "legacy",
+        "reorg": True,
+    },
+    {
         "id": "1.20.1",
         "version": "1.20.1",
         "label": "Minecraft 1.20.1",

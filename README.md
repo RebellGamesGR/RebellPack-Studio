@@ -110,7 +110,7 @@ settings are untouched, and the automatic check can be switched off in About.
 
 ## What it does
 
-- **Migrate** an old 1.12-era resource pack to the 26.x layout — or to **Minecraft 1.20.1** or **1.16.5**. Folder reorganisations (`textures/blocks` → `textures/block`,
+- **Migrate** an old 1.12-era resource pack to the 26.x layout — or to **Minecraft 1.20.1**, **1.19.4**, **1.18.2** or **1.16.5**. Folder reorganisations (`textures/blocks` → `textures/block`,
   `textures/effect` → `textures/mob_effect`, …), block/item/entity rename maps, cross-folder moves, mob-prefixed entity
   textures, a deterministic fallback for ambiguous files, an unresolved-file report, and a clean ZIP of the result.
 - **Validate** a pack: `pack.mcmeta`, full decode of every PNG, JSON / `.mcmeta` parsing, uppercase or spaced paths,
@@ -201,13 +201,13 @@ panorama sides — those are rebuilt by the game or by the repair step).
 | **Dashboard** | Pack health at a glance: file/PNG counts, size, errors, warnings, workflow stepper, activity log |
 | **Workflow** | Guided one-window actions: migrate, validate, auto-fix, export, with console output and migration stats |
 | **All Tools** | Launch pad with every workspace grouped by stage |
-| **Older targets** *(v4.4)* | Migrate a legacy 1.12 pack to the current **26.x** layout or to **1.20.1** / **1.16.5** — target-specific rename maps, path manifests and entity texture sizes built from each version's official client jar; writes that version's `pack_format` and keeps pre-26.x folders (armour layers, old paths) in place |
+| **Older targets** *(v4.4–v4.5)* | Migrate a legacy 1.12 pack to the current **26.x** layout or to **1.20.1** (15) / **1.19.4** (13) / **1.18.2** (8) / **1.16.5** (6) — target-specific rename maps, path manifests and entity texture sizes built from each version's official client jar; writes that version's `pack_format` and keeps pre-26.x folders (armour layers, old paths) in place |
 | **Workflow** | Guided one-window actions inside the Migrate job (target version chips → migration → 26.x health check → validate → export) |
 | **Validator** | Full pack health checks with filterable issues (All / Errors / Warnings / Passed) |
 | **Vanilla Library** | Downloaded 26.4.1 client jar: browse all vanilla assets, preview, override into the pack |
 | **Deploy & Pack Info** | Launcher detection + "Export & install" into resourcepacks, `pack.mcmeta` editor, `pack.png` icon setter |
 | **Texture Browser** | Searchable PNG grid with category chips (Items, Blocks, Entity, Armor, GUI/HUD, …), **anim** badge on animated textures, Ctrl-click multi-select + **Export ZIP** (sidecars included), right-click menu (open in editor / new window / external editor / export copy / reveal / copy path / delete), **New texture** & **Import image** dialogs, single and batch resize |
-| **Texture Editor** | Studio tools: **tabs** + **Reference** colour-picking pane, Select & **Magic Wand** (tolerance, global), Copy/Cut/Paste, **Line / Rect / Ellipse**, **Adjust** (hue/saturation/lightness/brightness/contrast live preview) + invert/desaturate/grayscale, **Mirror X/Y**, **Grid**, **Tiles** preview, keyboard shortcuts (B E G I M W L R O, Ctrl+Z/A/D/C/X/V/S), hex input + RGB hover readout + **recent colours**; **animation builder** (frame time, interpolate, frame timeline with reorder/duplicate/skip, per-frame time, real-speed preview, loop length) |
+| **Texture Editor** | Studio tools: **tabs** + **Reference** colour-picking pane, Select & **Magic Wand** (tolerance, global), Copy/Cut/Paste, **Line / Rect / Ellipse**, **Adjust** (hue/saturation/lightness/brightness/contrast live preview) + invert/desaturate/grayscale, **Mirror X/Y**, **Grid**, **Tiles** preview, **Stamp** (clone-brush placement of the copied selection, T), **Dither** (50% checkerboard fill in the current colour) and **Outline** (1-pixel border around opaque pixels), keyboard shortcuts (B E G I M W L R O T, Ctrl+Z/A/D/C/X/V/S), hex input + RGB hover readout + **recent colours**; **animation builder** (frame time, interpolate, frame timeline with reorder/duplicate/skip, per-frame time, real-speed preview, loop length) |
 | **Pack Hygiene** | Reference checker, unused textures, duplicates, find & replace with diff preview, rename texture with reference update |
 | **Model Editor** | Visual 3D editor with inherited-geometry preview, drag/resize handles, presets, categorised texture picker (Items / Blocks / Entity / GUI …), vanilla models and item definitions; category chips (Blocks / Items / Item definitions), Ctrl-click multi-select + **Export ZIP**, **Export model + textures…** bundle, **Open in Blockbench**, duplicate / rename / copy JSON from the list, per-face quick cycle buttons + All on/off, right-click menu, **Gallery** templates and **Import JSON** — plus raw JSON and bulk remap |
 | **Inspector** | Searchable file table with metadata; double-click opens the file |
@@ -389,7 +389,7 @@ pack-specific path ever sneaks back in.
 
 ## Limitations and roadmap
 
-- Migration targets: the current 26.x layout plus **1.20.1** and **1.16.5** (since v4.4.0-beta.1; profiles built from
+- Migration targets: the current 26.x layout plus **1.20.1**, **1.19.4**, **1.18.2** and **1.16.5** (profiles built from
   each version's official client jar by `scripts/build_target_profiles.py`). Older 1.8-era targets are not offered.
   Sounds, languages, fonts, shaders and colormaps are not editable yet.
 - The Vanilla Library download and the update check are the only features that use the network (both optional).
