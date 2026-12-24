@@ -169,9 +169,10 @@ jobs:
           if [[ "$TAG" == *-* ]]; then PRERELEASE="--prerelease"; fi
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
             release-assets/latest.json release-assets/SHA256SUMS.txt
-          shopt -s nullglob
-          for f in release-assets/stage-*.json; do
-            gh release delete-asset "$TAG" "$(basename "$f")" --repo "$GITHUB_REPOSITORY" --yes || true
+          # Remove the per-platform stage files that the build jobs uploaded (assemble deleted the
+          # local copies, so list them from the release itself).
+          for name in $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name | select(startswith("stage-"))'); do
+            gh release delete-asset "$TAG" "$name" --repo "$GITHUB_REPOSITORY" --yes || true
           done
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false $PRERELEASE \
             --notes-file release-assets/release-body.md
