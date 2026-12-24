@@ -2,6 +2,15 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.4.0] — 2026-12-24 — STABLE
+
+First stable v4: Windows x64, Linux x64 and macOS universal builds in one release. Collects v4.0 (Home & jobs),
+v4.1 (lists, context menus, tabs + reference pane, pop-out editors, screen picker), v4.2 (Texture Studio: selection,
+wand, shapes, adjustments, mirror, grid, tiles, animation timeline), v4.3 (multi-select ZIP export, model + textures
+bundle, Blockbench open, duplicate/rename/copy JSON, per-face quick tools), v4.4 (older migration targets 1.20.1,
+1.16.5) and v4.4.0-beta.2 (multi-platform release pipeline, unsigned-build guide `docs/INSTALL.md`). Full notes:
+`docs/release-notes-v4.4.0.md`.
+
 ## [4.4.0-beta.2] — 2026-12-24 — BETA
 
 Linux and macOS release builds, the unsigned-builds installation guide, and cross-platform polish.

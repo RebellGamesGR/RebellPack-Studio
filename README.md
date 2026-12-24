@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v3.0.0-green" alt="Release"></a>
+  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v4.4.0-green" alt="Release"></a>
   <a href="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml"><img src="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-3ecf8e" alt="Platform">
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB" alt="Tauri 2">
@@ -29,9 +29,17 @@ the studio works on whatever pack the user selects.
 
 ## Screenshots
 
-| Dashboard | Texture browser |
+| Home — "What do you want to do?" | Dashboard |
 | --- | --- |
-| ![Dashboard](docs/screenshots/dashboard.png) | ![Texture browser](docs/screenshots/textures.png) |
+| ![Home](docs/screenshots/home.png) | ![Dashboard](docs/screenshots/dashboard.png) |
+
+| Texture browser | Texture editor |
+| --- | --- |
+| ![Texture browser](docs/screenshots/textures.png) | ![Texture editor](docs/screenshots/texture-editor.png) |
+
+| Model editor — visual canvas | Pack hygiene |
+| --- | --- |
+| ![Model editor](docs/screenshots/model-editor.png) | ![Pack hygiene](docs/screenshots/hygiene.png) |
 
 | Validator | GUI checker |
 | --- | --- |
@@ -40,14 +48,6 @@ the studio works on whatever pack the user selects.
 | Workflow console | Light theme |
 | --- | --- |
 | ![Workflow](docs/screenshots/workflow.png) | ![Dashboard light theme](docs/screenshots/dashboard-light.png) |
-
-| Model editor — visual canvas | |
-| --- | --- |
-| ![Model editor](docs/screenshots/model-editor.png) | |
-
-| Texture editor | Pack hygiene |
-| --- | --- |
-| ![Texture editor](docs/screenshots/texture-editor.png) | ![Pack hygiene](docs/screenshots/hygiene.png) |
 
 | Deploy & pack info | Vanilla library |
 | --- | --- |
@@ -59,23 +59,19 @@ the studio works on whatever pack the user selects.
 
 Grab a build from the [**Releases**](https://github.com/RebellGamesGR/RebellPack-Studio/releases) page.
 
-> **v3.0.0 — stable (Windows x64).** The editing release: pixel Texture Editor, visual Model Editor, Pack Hygiene,
-> Vanilla Library, Deploy & Pack Info and portable mode. Installed v2.1.x–v2.3.0 copies are offered this update by the
-> in-app updater; see `docs/release-notes-v3.0.0.md` for the full notes.
->
-> **v4.4 pre-release — Windows · Linux · macOS.** The v4 line (Home & jobs, texture studio, model export, older
-> migration targets) also publishes **Linux x64** (`.deb`, `.AppImage`) and **macOS universal** (`.dmg`, `.zip`)
-> builds. Pre-releases are on the [Releases](https://github.com/RebellGamesGR/RebellPack-Studio/releases) page marked
-> *Pre-release*; the automatic update for stable v3.0.0 stays on the stable channel.
+> **v4.4.0 — stable, for Windows, Linux and macOS.** The first stable v4: Home & jobs, the Texture Studio, model
+> export and the older migration targets (1.20.1, 1.16.5), now with **Linux x64** (`.deb`, `.AppImage`) and
+> **macOS universal** (`.dmg`, `.zip`) builds in the same release. Installed v2.1.x–v3.0.0 Windows copies are offered
+> this update by the in-app updater; see `docs/release-notes-v4.4.0.md` for the full notes.
 
 | Platform | Asset | What it is |
 | --- | --- | --- |
-| Windows x64 | `RebellPack-Studio-<ver>-x64-setup.exe` | Installer (per-user, no admin prompt) — **use this one for automatic updates** |
-| Windows x64 | `RebellPack-Studio-<ver>-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe`; settings and the vanilla library stay in its `data\` folder (no automatic updates) |
-| Linux x64 | `RebellPack-Studio-<ver>-linux-x64.deb` | Debian/Ubuntu package — `sudo apt install ./<file>` |
-| Linux x64 | `RebellPack-Studio-<ver>-linux-x64.AppImage` | Single-file app — `chmod +x` and run; auto-updates via the in-app updater |
-| macOS 10.15+ | `RebellPack-Studio-<ver>-macos-universal.dmg` | Universal disk image (Apple Silicon + Intel) |
-| macOS 10.15+ | `RebellPack-Studio-<ver>-macos-universal.zip` | The same `.app` zipped |
+| Windows x64 | `RebellPack-Studio-4.4.0-x64-setup.exe` | Installer (per-user, no admin prompt) — **use this one for automatic updates** |
+| Windows x64 | `RebellPack-Studio-4.4.0-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe`; settings and the vanilla library stay in its `data\` folder (no automatic updates) |
+| Linux x64 | `RebellPack-Studio-4.4.0-linux-x64.deb` | Debian/Ubuntu package — `sudo apt install ./<file>` |
+| Linux x64 | `RebellPack-Studio-4.4.0-linux-x64.AppImage` | Single-file app — `chmod +x` and run; updates itself through the in-app updater |
+| macOS 10.15+ | `RebellPack-Studio-4.4.0-macos-universal.dmg` | Universal disk image (Apple Silicon + Intel) |
+| macOS 10.15+ | `RebellPack-Studio-4.4.0-macos-universal.zip` | The same `.app` zipped |
 
 Requirements: **Windows** 10/11 x64 (Microsoft Edge WebView2 runtime — preinstalled on Windows 11 and current
 Windows 10); **macOS** 10.15 or newer, universal; **Linux** x64 with WebKitGTK 4.1 (the `.deb` pulls it in, the
@@ -114,7 +110,7 @@ settings are untouched, and the automatic check can be switched off in About.
 
 ## What it does
 
-- **Migrate** an old 1.12-era resource pack to the 26.x layout. Folder reorganisations (`textures/blocks` → `textures/block`,
+- **Migrate** an old 1.12-era resource pack to the 26.x layout — or to **Minecraft 1.20.1** or **1.16.5**. Folder reorganisations (`textures/blocks` → `textures/block`,
   `textures/effect` → `textures/mob_effect`, …), block/item/entity rename maps, cross-folder moves, mob-prefixed entity
   textures, a deterministic fallback for ambiguous files, an unresolved-file report, and a clean ZIP of the result.
 - **Validate** a pack: `pack.mcmeta`, full decode of every PNG, JSON / `.mcmeta` parsing, uppercase or spaced paths,
