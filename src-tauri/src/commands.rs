@@ -536,3 +536,16 @@ pub fn pick_screen_color() -> Result<ScreenPick, String> {
         b,
     })
 }
+
+// ---------------------------------------------------------------- v4.3: export bundle & Blockbench file
+
+#[tauri::command]
+pub fn export_zip(pack_dir: String, rels: Vec<String>, dest_zip: String) -> Result<packedit::ExportZipResult, String> {
+    packedit::export_zip(&pack_dir, &rels, &dest_zip)
+}
+
+#[tauri::command]
+pub fn launch_blockbench_file(path: String) -> Result<String, String> {
+    blockbench::launch_blockbench_file(&path)
+}
+

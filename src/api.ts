@@ -27,6 +27,8 @@ export const LATEST_MAX_FORMAT = 104;
 
 export type ScreenPick = { hex: string; r: number; g: number; b: number };
 
+export type ExportZipResult = { zipPath: string; files: number; skipped: string[] };
+
 export type NewPackResult = {
   dir: string;
   name: string;
@@ -233,6 +235,9 @@ export const api = {
   openEditorWindow: (kind: "texture" | "model", packDir: string, rel: string) =>
     invoke<string>("open_editor_window", { kind, packDir, rel }),
   pickScreenColor: () => invoke<ScreenPick>("pick_screen_color"),
+  exportZip: (packDir: string, rels: string[], destZip: string) =>
+    invoke<ExportZipResult>("export_zip", { packDir, rels, destZip }),
+  launchBlockbenchFile: (path: string) => invoke<string>("launch_blockbench_file", { path }),
 
   scanPack: (packDir: string) => invoke<InspectRow[]>("scan_pack", { packDir }),
   guiCheck: (packDir: string) => invoke<GuiReport>("gui_check", { packDir }),

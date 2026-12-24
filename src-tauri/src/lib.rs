@@ -56,6 +56,8 @@ pub fn run() {
             commands::delete_pack_file,
             commands::open_editor_window,
             commands::pick_screen_color,
+            commands::export_zip,
+            commands::launch_blockbench_file,
             commands::scan_pack,
             commands::gui_check,
             commands::list_textures,

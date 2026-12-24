@@ -202,6 +202,8 @@ export default function Models(props?: { initialRel?: string }) {
   const [mode, setMode] = useState<"visual" | "json">("visual");
   const [cat, setCat] = useState("all");
   const [modelModal, setModelModal] = useState<ModelModalState | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [bbPath, setBbPath] = useState<string | null>(null);
   const { menu, open: openMenu, close: closeMenu } = useContextMenu();
   const undoRef = useRef<string[]>([]);
   const loadedFor = useRef("");
@@ -233,6 +235,10 @@ export default function Models(props?: { initialRel?: string }) {
   );
 
   useEffect(() => {
+    api.findBlockbench().then(setBbPath).catch(() => setBbPath(null));
+  }, []);
+
+  useEffect(() => {
     if (!packDir) {
       loadedFor.current = "";
       setFolder("");
@@ -241,10 +247,12 @@ export default function Models(props?: { initialRel?: string }) {
       setContent("");
       setSaved("");
       setMissingModelsDir(false);
+      setPicked(new Set());
       return;
     }
     if (loadedFor.current === packDir) return;
     loadedFor.current = packDir;
+    setPicked(new Set());
     setCurrent(null);
     setContent("");
     setSaved("");
@@ -513,6 +521,103 @@ export default function Models(props?: { initialRel?: string }) {
     }
   };
 
+  const togglePick = (m: { rel: string; src: "pack" | "vanilla" }) => {
+    if (m.src !== "pack") return;
+    const k = `${m.src}:${m.rel}`;
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+      return next;
+    });
+  };
+
+  const exportPickedZip = async () => {
+    if (!packDir) return;
+    const rels = models.filter((m) => m.src === "pack" && picked.has(`${m.src}:${m.rel}`)).map((m) => modelAssetsRel(m.rel));
+    if (rels.length === 0) {
+      showToast("Ctrl-click pack models to select them for export", "info");
+      return;
+    }
+    const dest = await pickSavePath("Export selected models as ZIP", "models-export.zip", "zip");
+    if (!dest) return;
+    try {
+      const r = await api.exportZip(packDir, rels, dest);
+      addLog(`Exported ${r.files} model file(s) → ${dest}`, "ok");
+      showToast(`Exported ${r.files} file(s) as ZIP`, "ok");
+      setStatus(`Exported ${r.files} file(s) → ${dest}`);
+      api.openPath(dest, true).catch(() => undefined);
+    } catch (e) {
+      showToast(errText(e), "error");
+    }
+  };
+
+  const collectTextureRels = (text: string): string[] => {
+    const out = new Set<string>();
+    try {
+      const doc = JSON.parse(text) as { textures?: Record<string, unknown> };
+      for (const v of Object.values(doc.textures ?? {})) {
+        if (typeof v !== "string" || v.startsWith("#")) continue;
+        const ref = v.replace(/^minecraft:/, "").replace(/^\/+/, "");
+        if (!ref) continue;
+        const path = ref.toLowerCase().endsWith(".png") ? ref : `${ref}.png`;
+        out.add(`assets/minecraft/textures/${path}`);
+      }
+    } catch {
+      /* invalid JSON — export the model file only */
+    }
+    return Array.from(out);
+  };
+
+  const handleExportBundle = async (m: { rel: string; src: "pack" | "vanilla" }) => {
+    if (!packDir || m.src !== "pack") return;
+    let text = "";
+    if (current === m.rel) {
+      if (dirty) {
+        const ok = await confirm({
+          title: "Unsaved changes",
+          message: "This model has unsaved edits. The bundle exports the saved file from disk. Continue with the saved version?",
+          confirmLabel: "Export saved version",
+        });
+        if (!ok) return;
+      }
+      text = content;
+    } else {
+      try {
+        text = (await api.readModelSource(packDir, m.rel)).text;
+      } catch {
+        text = "";
+      }
+    }
+    const rels = [modelAssetsRel(m.rel), ...collectTextureRels(text)];
+    const defName = baseName(m.rel).replace(/\.json$/i, "") + ".zip";
+    const dest = await pickSavePath("Export model + textures as ZIP", defName, "zip");
+    if (!dest) return;
+    try {
+      const r = await api.exportZip(packDir, rels, dest);
+      addLog(
+        `Exported bundle: ${r.files} file(s) → ${dest}${r.skipped.length ? ` (${r.skipped.length} not in pack: ${r.skipped.join(", ")})` : ""}`,
+        "ok",
+      );
+      showToast(`Exported ${r.files} file(s) — model + textures`, "ok");
+      setStatus(`Bundle exported: ${dest}`);
+      api.openPath(dest, true).catch(() => undefined);
+    } catch (e) {
+      showToast(errText(e), "error");
+    }
+  };
+
+  const openInBlockbench = async (m: { rel: string; src: "pack" | "vanilla" }) => {
+    if (!packDir || m.src !== "pack") return;
+    try {
+      const exe = await api.launchBlockbenchFile(modelPackPath(packDir, m.rel));
+      addLog(`Opened ${m.rel} in Blockbench (${exe})`, "ok");
+      setStatus(`Opened ${baseName(m.rel)} in Blockbench`);
+    } catch (e) {
+      showToast(errText(e), "error");
+    }
+  };
+
   const modelMenu = (m: { rel: string; src: "pack" | "vanilla" }): MenuItem[] => {
     const inPack = m.src === "pack";
     return [
@@ -530,6 +635,18 @@ export default function Models(props?: { initialRel?: string }) {
         onClick: () => { if (packDir) void api.openFile(modelPackPath(packDir, m.rel)).catch((err) => showToast(errText(err), "error")); },
       },
       { label: "Export copy…", icon: "download", disabled: !inPack, onClick: () => void handleModelExport(m) },
+      {
+        label: "Export model + textures…",
+        icon: "archive",
+        disabled: !inPack,
+        onClick: () => void handleExportBundle(m),
+      },
+      {
+        label: bbPath ? "Open in Blockbench" : "Open in Blockbench (not installed)",
+        icon: "cube",
+        disabled: !inPack || !bbPath,
+        onClick: () => void openInBlockbench(m),
+      },
       { sep: true },
       {
         label: "Reveal in Explorer",
@@ -724,10 +841,20 @@ export default function Models(props?: { initialRel?: string }) {
               filtered.map((m) => (
                 <button
                   key={`${m.src}:${m.rel}`}
-                  className={`model-item ${current === m.rel ? "active" : ""}`}
-                  onClick={() => void handleSelect(m.rel)}
+                  className={`model-item ${current === m.rel ? "active" : ""} ${picked.has(`${m.src}:${m.rel}`) ? "picked" : ""}`}
+                  onClick={(ev) => {
+                    if (ev.ctrlKey || ev.metaKey) {
+                      togglePick(m);
+                      return;
+                    }
+                    void handleSelect(m.rel);
+                  }}
                   onContextMenu={(ev) => openMenu(ev, modelMenu(m))}
-                  title={m.src === "vanilla" ? `${m.rel} (vanilla — saving writes a copy into your pack)` : m.rel}
+                  title={
+                    m.src === "vanilla"
+                      ? `${m.rel} (vanilla — saving writes a copy into your pack)`
+                      : `${m.rel} · Ctrl-click to select for ZIP export`
+                  }
                 >
                   <Icon name="braces" size={13} />
                   <span className="ellipsis">{m.rel}</span>
@@ -736,8 +863,20 @@ export default function Models(props?: { initialRel?: string }) {
               ))
             )}
           </div>
+          {picked.size > 0 && (
+            <div className="multi-bar">
+              <span className="badge badge-ok">{picked.size} selected</span>
+              <button className="btn btn-ghost btn-sm" onClick={() => setPicked(new Set())}>
+                Clear
+              </button>
+              <button className="btn btn-primary btn-sm" onClick={() => void exportPickedZip()} title="Save the selected pack models as a ZIP">
+                <Icon name="download" size={13} /> Export ZIP…
+              </button>
+            </div>
+          )}
           <div className="models-count muted small">
             {filtered.length} of {models.length} model(s){packModelCount ? ` · ${packModelCount} in pack` : ""}
+            {packModelCount > 0 ? " · Ctrl-click to select for export" : ""}
           </div>
           {packModelCount === 0 && !vanillaAvailable && (
             <div className="vanilla-prompt">

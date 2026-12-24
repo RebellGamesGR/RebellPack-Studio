@@ -766,3 +766,50 @@ fn v4_packedit_create_import_copy_delete() {
     assert!(packedit::delete_pack_file(&p(&root), "assets/../pack.mcmeta").is_err());
     let _ = fs::remove_dir_all(&tmp);
 }
+
+
+#[test]
+fn v43_export_zip_bundles_files_and_skips_missing() {
+    let tmp = scratch("exportzip");
+    let root = tmp.join("pack");
+    fs::create_dir_all(root.join("assets/minecraft/textures/block")).unwrap();
+    fs::create_dir_all(root.join("assets/minecraft/models/block")).unwrap();
+    write_solid_png(&root.join("assets/minecraft/textures/block/mine.png"), 8, 8, [1, 2, 3, 255]);
+    fs::write(root.join("assets/minecraft/textures/block/mine.png.mcmeta"), "{\"animation\":{\"frametime\":2}}").unwrap();
+    fs::write(root.join("assets/minecraft/models/block/mine.json"), "{\"parent\":\"minecraft:block/cube_all\"}").unwrap();
+
+    let dest = tmp.join("out.zip");
+    let rels = vec![
+        "assets/minecraft/textures/block/mine.png".to_string(),
+        "assets/minecraft/models/block/mine.json".to_string(),
+        "assets/minecraft/models/block/missing.json".to_string(),
+        "pack.mcmeta".to_string(), // outside assets/ → skipped
+        "../outside.txt".to_string(), // traversal → skipped
+    ];
+    let r = packedit::export_zip(&p(&root), &rels, &p(&dest)).unwrap();
+    assert_eq!(r.files, 3, "png + its .mcmeta sidecar + model json");
+    assert_eq!(r.skipped.len(), 3, "missing + outside-assets + traversal");
+    let names = ziputil::zip_names(&dest).unwrap();
+    assert_eq!(
+        names,
+        vec![
+            "assets/minecraft/models/block/mine.json".to_string(),
+            "assets/minecraft/textures/block/mine.png".to_string(),
+            "assets/minecraft/textures/block/mine.png.mcmeta".to_string()
+        ]
+    );
+    // nothing exportable → error, and duplicate entries are de-duplicated
+    let err = packedit::export_zip(&p(&root), &["assets/x/none.png".to_string()], &p(&tmp.join("none.zip")));
+    assert!(err.is_err());
+    let dup = packedit::export_zip(
+        &p(&root),
+        &[
+            "assets/minecraft/models/block/mine.json".to_string(),
+            "assets/minecraft/models/block/mine.json".to_string(),
+        ],
+        &p(&tmp.join("dup.zip")),
+    )
+    .unwrap();
+    assert_eq!(dup.files, 1);
+    let _ = fs::remove_dir_all(&tmp);
+}

@@ -11,12 +11,14 @@ const PAGE_SIZE = 120;
 function TexThumb({
   entry,
   selected,
+  picked,
   onSelect,
   onContext,
 }: {
   entry: TextureEntry;
   selected: boolean;
-  onSelect: () => void;
+  picked?: boolean;
+  onSelect: (e: React.MouseEvent) => void;
   onContext?: (e: React.MouseEvent) => void;
 }) {
   const [src, setSrc] = useState<string | null>(null);
@@ -40,7 +42,13 @@ function TexThumb({
   }, [entry.path]);
 
   return (
-    <button className={`tex-thumb ${selected ? "selected" : ""}`} onClick={onSelect} onContextMenu={onContext} title={entry.rel}>
+    <button
+      className={`tex-thumb ${selected ? "selected" : ""} ${picked ? "picked" : ""}`}
+      onClick={onSelect}
+      onContextMenu={onContext}
+      title={`${entry.rel} · Ctrl-click to select for ZIP export`}
+    >
+      {picked && <span className="tex-pick-badge">✓</span>}
       <span className="tex-img">
         {src ? (
           <img src={src} alt="" draggable={false} />
@@ -205,6 +213,7 @@ export default function Textures() {
   const [resizeResult, setResizeResult] = useState<ResizeResult | null>(null);
   const [lastSingle, setLastSingle] = useState<string | null>(null);
   const [cat, setCat] = useState("all");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [createMode, setCreateMode] = useState<CreateMode | null>(null);
   const { menu, open: openMenu, close: closeMenu } = useContextMenu();
   const loadedFor = useRef("");
@@ -227,6 +236,7 @@ export default function Textures() {
     if (packDir && loadedFor.current !== packDir) {
       setEntries([]);
       setSelected(null);
+      setPicked(new Set());
       setPreview(null);
       setResizeResult(null);
       setLastSingle(null);
@@ -295,6 +305,32 @@ export default function Textures() {
     refreshSummary();
     setPendingTexture(rel);
     navigate("editor");
+  };
+
+  const togglePick = (rel: string) => {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(rel)) next.delete(rel);
+      else next.add(rel);
+      return next;
+    });
+  };
+
+  const exportPicked = async () => {
+    if (!packDir) return;
+    const rels = entries.filter((e) => picked.has(e.rel)).map((e) => e.rel);
+    if (rels.length === 0) return;
+    const dest = await pickSavePath("Export selected textures as ZIP", "textures-export.zip", "zip");
+    if (!dest) return;
+    try {
+      const r = await api.exportZip(packDir, rels, dest);
+      addLog(`Exported ${r.files} file(s) → ${dest}${r.skipped.length ? ` (${r.skipped.length} skipped)` : ""}`, "ok");
+      showToast(`Exported ${r.files} file(s) as ZIP`, "ok");
+      setStatus(`Exported ${r.files} file(s) → ${dest}`);
+      api.openPath(dest, true).catch(() => undefined);
+    } catch (e) {
+      showToast(errText(e), "error");
+    }
   };
 
   const handleExportCopy = async (entry: TextureEntry) => {
@@ -424,9 +460,20 @@ export default function Textures() {
             spellCheck={false}
           />
         </div>
-        <span className="muted small">
+        <span className="muted small" title="Ctrl-click thumbnails to select several for ZIP export">
           {loading ? "Scanning pack…" : `${fmtNumber(filtered.length)} of ${fmtNumber(entries.length)} PNGs`}
         </span>
+        {picked.size > 0 && (
+          <>
+            <span className="badge badge-ok">{picked.size} selected</span>
+            <button className="btn btn-ghost btn-sm" onClick={() => setPicked(new Set())}>
+              Clear
+            </button>
+            <button className="btn btn-primary btn-sm" onClick={() => void exportPicked()} title="Save the selected textures (with their .png.mcmeta sidecars) as a ZIP">
+              <Icon name="download" size={14} /> Export ZIP…
+            </button>
+          </>
+        )}
         <button className="btn btn-primary btn-sm" onClick={() => setCreateMode({ mode: "new" })} title="Create a blank texture in the pack">
           <Icon name="plus" size={14} /> New texture
         </button>
@@ -481,7 +528,11 @@ export default function Textures() {
                     key={e.rel}
                     entry={e}
                     selected={selected?.rel === e.rel}
-                    onSelect={() => setSelected(e)}
+                    picked={picked.has(e.rel)}
+                    onSelect={(ev) => {
+                      if (ev.ctrlKey || ev.metaKey) togglePick(e.rel);
+                      else setSelected(e);
+                    }}
                     onContext={(ev) => {
                       setSelected(e);
                       openMenu(ev, menuFor(e));

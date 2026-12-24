@@ -75,6 +75,21 @@ pub fn launch_blockbench() -> Result<String, String> {
     Ok(path)
 }
 
+/// Launch Blockbench opening a specific model file (Blockbench accepts a file path argument).
+pub fn launch_blockbench_file(path: &str) -> Result<String, String> {
+    let trimmed = crate::fsutil::trimmed(path);
+    let p = Path::new(&trimmed);
+    if !p.is_file() {
+        return Err(format!("File does not exist: {trimmed}"));
+    }
+    let exe = find_blockbench().ok_or_else(|| "Blockbench was not found on this computer.".to_string())?;
+    Command::new(&exe)
+        .arg(p)
+        .spawn()
+        .map_err(|e| format!("Could not launch Blockbench: {e}"))?;
+    Ok(exe)
+}
+
 /// Open a file or folder in the OS default app. `reveal` selects the item in Explorer/Finder.
 pub fn open_path(path: &str, reveal: bool) -> Result<(), String> {
     let p = Path::new(path);

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, joinPath, type TextureEntry } from "../api";
+import { TEXTURE_CATS, textureCategory } from "../lib/categories";
 import { Icon } from "./Icon";
 
 /* A lightweight visual editor for Minecraft model JSON files.
@@ -574,6 +575,7 @@ export function ModelVisual({
   const [pickList, setPickList] = useState<{ ref: string; rel: string; src: "pack" | "vanilla" }[] | null>(null);
   const [pickQuery, setPickQuery] = useState("");
   const [pickScope, setPickScope] = useState<"all" | "pack" | "vanilla">("all");
+  const [pickCat, setPickCat] = useState("all");
   const [allFaceVar, setAllFaceVar] = useState("");
   const [view, setView] = useState<View>(DEFAULT_VIEW);
   const [drag, setDrag] = useState<{ index: number; from: Vec3; to: Vec3 } | null>(null);
@@ -1001,6 +1003,7 @@ export function ModelVisual({
     setPickerFor(key);
     setPickQuery("");
     setPickScope("all");
+    setPickCat("all");
     if (pickList) return;
     try {
       const [packTex, van] = await Promise.all([
@@ -1027,9 +1030,30 @@ export function ModelVisual({
     if (!pickList) return [];
     const q = pickQuery.trim().toLowerCase();
     return pickList
-      .filter((p) => (pickScope === "all" || p.src === pickScope) && (!q || p.ref.toLowerCase().includes(q)))
+      .filter(
+        (p) =>
+          (pickScope === "all" || p.src === pickScope) &&
+          (pickCat === "all" || textureCategory(p.rel) === pickCat) &&
+          (!q || p.ref.toLowerCase().includes(q)),
+      )
       .slice(0, 60);
-  }, [pickList, pickQuery, pickScope]);
+  }, [pickList, pickQuery, pickScope, pickCat]);
+
+  // categories that actually contain textures (plus the active one), for the picker chips
+  const pickCats = useMemo(() => {
+    if (!pickList) return [] as { id: string; label: string; n: number }[];
+    const counts = new Map<string, number>();
+    for (const p of pickList) {
+      if (pickScope !== "all" && p.src !== pickScope) continue;
+      const c = textureCategory(p.rel);
+      counts.set(c, (counts.get(c) ?? 0) + 1);
+    }
+    return TEXTURE_CATS.filter((c) => c.id === "all" || counts.get(c.id)).map((c) => ({
+      id: c.id,
+      label: c.label,
+      n: c.id === "all" ? pickList.filter((p) => pickScope === "all" || p.src === pickScope).length : (counts.get(c.id) ?? 0),
+    }));
+  }, [pickList, pickScope]);
 
   const defaultTex = () => firstVar(textures, ["all", "side", "top", "up"]) ?? (Object.keys(textures)[0] ? `#${Object.keys(textures)[0]}` : null);
 
@@ -1162,6 +1186,20 @@ export function ModelVisual({
                 ))}
                 <span className="muted small">{pickList === null ? "Loading…" : `${pickFiltered.length} shown`}</span>
               </div>
+              {pickCats.length > 1 && (
+                <div className="mv-scope mv-cat-row">
+                  {pickCats.map((c) => (
+                    <button
+                      key={c.id}
+                      className={`mv-chip ${pickCat === c.id ? "active" : ""}`}
+                      onClick={() => setPickCat(c.id)}
+                      title={`${c.n} texture(s)`}
+                    >
+                      {c.label} <span className="cat-count">{c.n}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="mv-picker-list">
                 {pickFiltered.map((pk) => (
                   <button

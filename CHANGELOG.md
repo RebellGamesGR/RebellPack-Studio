@@ -2,6 +2,41 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.3.0-beta.1] — 2026-12-24 — BETA
+
+**Models and Export** — first v4.3 beta: multi-select ZIP export, export a model with its textures, Blockbench
+integration for a model file, and texture categories inside the Model Editor's texture picker.
+
+### Export
+
+- New Rust `packedit::export_zip(pack_dir, rels, dest_zip)` + command `export_zip`: writes the selected pack files
+  into a ZIP keeping their `assets/…` paths, automatically adds the `.png.mcmeta` sidecar of any selected PNG,
+  de-duplicates entries, and reports non-pack / unsafe / missing entries in `skipped` instead of failing. Unit test
+  `v43_export_zip_bundles_files_and_skips_missing` (12 tests green).
+- **Texture Browser**: Ctrl-click thumbnails to multi-select (tick badge, accent outline); the toolbar shows
+  "N selected · Clear · Export ZIP…" which saves the chosen textures (+ sidecars) via a save dialog.
+- **Model Editor**: Ctrl-click pack models to multi-select with the same bar; the context menu also has
+  **Export model + textures…** — reads the model's texture variables and bundles the model JSON with every referenced
+  texture that lives in the pack (vanilla-only textures are listed as skipped). Both reveal the ZIP afterwards.
+
+### Blockbench
+
+- New command `launch_blockbench_file(path)` opens a specific model JSON in Blockbench (Blockbench accepts a file
+  argument). Model context menu: **Open in Blockbench** (enabled when Blockbench is found, otherwise labelled
+  "not installed" and disabled).
+
+### Model Editor texture picker
+
+- Category chips inside the texture picker (All, Items, Blocks, Entity, Armor, GUI / HUD, Particles, Paintings,
+  Environment, …) with counts for the current Pack/Vanilla scope, combined with the search box — pick the right
+  texture without scrolling through thousands.
+
+### Notes
+
+- `npx tsc --noEmit` clean.
+- Next v4.3 beta: further model-editor conveniences (duplicate/rename a model from the list, copy JSON, per-face
+  quick tools) and drag-out polish.
+
 ## [4.2.0-beta.2] — 2026-12-24 — BETA
 
 **Texture Studio, part 2** — symmetry, grid, tiling preview, keyboard shortcuts and the animation builder. This

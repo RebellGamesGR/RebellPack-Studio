@@ -1,6 +1,7 @@
 //! Pack editing helpers (v4.1): create blank textures, import images/JSON into a pack, export
 //! copies of single files and delete files from inside a pack — all with strict path guards.
 
+use serde::Serialize;
 use std::fs;
 use std::path::Path;
 
@@ -174,4 +175,78 @@ pub fn delete_pack_file(pack_dir: &str, rel: &str) -> Result<String, String> {
         }
     }
     Ok(rel)
+}
+
+
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportZipResult {
+    pub zip_path: String,
+    pub files: u32,
+    pub skipped: Vec<String>,
+}
+
+/// Write selected pack files into a new ZIP (entries keep their pack-relative `assets/…` paths).
+/// A `.png.mcmeta` sidecar next to a selected PNG is included automatically. Entries that do not
+/// exist in the pack (or have an unsafe path) are listed in `skipped` instead of failing the export.
+pub fn export_zip(pack_dir: &str, rels: &[String], dest_zip: &str) -> Result<ExportZipResult, String> {
+    let root = pack_root(pack_dir)?;
+    let dest_raw = fsutil::trimmed(dest_zip);
+    if dest_raw.is_empty() {
+        return Err("Choose where to save the ZIP.".into());
+    }
+    let mut skipped: Vec<String> = Vec::new();
+    let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let mut items: Vec<(String, Vec<u8>)> = Vec::new();
+    for rel in rels {
+        let safe = match safe_rel(rel) {
+            Ok(r) => r,
+            Err(_) => {
+                skipped.push(rel.clone());
+                continue;
+            }
+        };
+        if !seen.insert(safe.clone()) {
+            continue;
+        }
+        let full = root.join(&safe);
+        if !full.is_file() {
+            skipped.push(safe);
+            continue;
+        }
+        let bytes = fs::read(&full).map_err(|e| format!("Cannot read {safe}: {e}"))?;
+        items.push((safe.clone(), bytes));
+        if safe.to_lowercase().ends_with(".png") {
+            let side = format!("{safe}.mcmeta");
+            let sp = root.join(&side);
+            if sp.is_file() && seen.insert(side.clone()) {
+                let sb = fs::read(&sp).map_err(|e| format!("Cannot read {side}: {e}"))?;
+                items.push((side, sb));
+            }
+        }
+    }
+    if items.is_empty() {
+        return Err("None of the selected files exist in the pack.".into());
+    }
+    let dest = std::path::PathBuf::from(&dest_raw);
+    if let Some(parent) = dest.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent).map_err(|e| format!("Cannot create the destination folder: {e}"))?;
+        }
+    }
+    let file = fs::File::create(&dest).map_err(|e| format!("Cannot create the ZIP: {e}"))?;
+    let mut zw = zip::ZipWriter::new(std::io::BufWriter::new(file));
+    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    for (name, bytes) in &items {
+        zw.start_file(name.clone(), options)
+            .map_err(|e| format!("Cannot add {name} to the ZIP: {e}"))?;
+        std::io::Write::write_all(&mut zw, bytes).map_err(|e| format!("Cannot write {name}: {e}"))?;
+    }
+    let inner = zw.finish().map_err(|e| format!("Cannot finish the ZIP: {e}"))?;
+    drop(inner);
+    Ok(ExportZipResult {
+        zip_path: dest_raw,
+        files: items.len() as u32,
+        skipped,
+    })
 }
