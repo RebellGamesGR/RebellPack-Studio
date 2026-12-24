@@ -17,6 +17,8 @@ export type Config = {
   advanced_mode: boolean;
   /** v4: recently opened pack folders, newest first. */
   recent_packs: string[];
+  /** v4.2: recent brush colours (hex), newest first. */
+  recent_colors: string[];
 };
 
 /** Pack format range of modern 26.x packs (pack.mcmeta min_format / max_format). */

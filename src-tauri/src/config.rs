@@ -30,6 +30,9 @@ pub struct Config {
     /// v4: recently opened pack folders, newest first (Home screen "Open recent").
     #[serde(default)]
     pub recent_packs: Vec<String>,
+    /// v4.2: recent brush colours in the texture editor, newest first (hex strings).
+    #[serde(default)]
+    pub recent_colors: Vec<String>,
 }
 
 impl Default for Config {
@@ -43,6 +46,7 @@ impl Default for Config {
             custom_resourcepacks: String::new(),
             advanced_mode: false,
             recent_packs: Vec::new(),
+            recent_colors: Vec::new(),
         }
     }
 }

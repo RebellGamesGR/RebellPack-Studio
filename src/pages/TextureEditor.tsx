@@ -4,7 +4,31 @@ import { api, baseName, emitPackChanged, errText, joinPath, myWindowLabel, type 
 import { Icon } from "../components/Icon";
 import { useStudio } from "../store";
 
-type Tool = "pencil" | "eraser" | "fill" | "picker";
+type Tool = "pencil" | "eraser" | "fill" | "picker" | "marquee" | "wand" | "line" | "rect" | "ellipse";
+
+const TOOL_LABEL: Record<Tool, string> = {
+  pencil: "Pencil",
+  eraser: "Eraser",
+  fill: "Fill",
+  picker: "Pick",
+  marquee: "Select",
+  wand: "Wand",
+  line: "Line",
+  rect: "Rect",
+  ellipse: "Ellipse",
+};
+const DRAW_TOOLS: Tool[] = ["pencil", "eraser", "fill", "picker"];
+const SELECT_TOOLS: Tool[] = ["marquee", "wand"];
+const SHAPE_TOOLS: Tool[] = ["line", "rect", "ellipse"];
+
+type Adj = { hue: number; sat: number; light: number; bri: number; con: number };
+const ADJUST_SLIDERS: [keyof Adj, string, number, number][] = [
+  ["hue", "Hue", -180, 180],
+  ["sat", "Saturation", -100, 100],
+  ["light", "Lightness", -100, 100],
+  ["bri", "Brightness", -100, 100],
+  ["con", "Contrast", -100, 100],
+];
 
 /** A parked (inactive) editor tab: its pixels, undo stack and sidecar state survive switching. */
 type TabSnap = {
@@ -26,6 +50,51 @@ function hexToRgb(hex: string): [number, number, number] {
 function rgbToHex(r: number, g: number, b: number): string {
   return "#" + [r, g, b].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  const rn = r / 255, gn = g / 255, bn = b / 255;
+  const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  let h = 0, s = 0;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) * 60;
+    else if (max === gn) h = ((bn - rn) / d + 2) * 60;
+    else h = ((rn - gn) / d + 4) * 60;
+  }
+  return [h, s, l];
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const hp = (((h % 360) + 360) % 360) / 60;
+  const x = c * (1 - Math.abs((hp % 2) - 1));
+  let rp = 0, gp = 0, bp = 0;
+  if (hp < 1) [rp, gp, bp] = [c, x, 0];
+  else if (hp < 2) [rp, gp, bp] = [x, c, 0];
+  else if (hp < 3) [rp, gp, bp] = [0, c, x];
+  else if (hp < 4) [rp, gp, bp] = [0, x, c];
+  else if (hp < 5) [rp, gp, bp] = [x, 0, c];
+  else [rp, gp, bp] = [c, 0, x];
+  const m = l - c / 2;
+  return [Math.round((rp + m) * 255), Math.round((gp + m) * 255), Math.round((bp + m) * 255)];
+}
+
+function linePx(x0: number, y0: number, x1: number, y1: number): [number, number][] {
+  const out: [number, number][] = [];
+  let dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+  let dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy;
+  for (;;) {
+    out.push([x0, y0]);
+    if (x0 === x1 && y0 === y1) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+  return out;
+}
+
 function bytesToB64(bytes: Uint8Array): string {
   let bin = "";
   const chunk = 0x8000;
@@ -52,7 +121,7 @@ const DEFAULT_ANIM = `{
 `;
 
 export default function TextureEditor() {
-  const { packDir, selectPack, addLog, setStatus, showToast, run, busy, refreshSummary, confirm, pendingTexture, setPendingTexture } = useStudio();
+  const { packDir, selectPack, addLog, setStatus, showToast, run, busy, refreshSummary, confirm, pendingTexture, setPendingTexture, config, updateConfig } = useStudio();
   const [textures, setTextures] = useState<TextureEntry[]>([]);
   const [query, setQuery] = useState("");
   const [current, setCurrent] = useState<TextureEntry | null>(null);
@@ -67,6 +136,27 @@ export default function TextureEditor() {
   const [undoCount, setUndoCount] = useState(0);
   const [swatch, setSwatch] = useState<string | null>(null);
   const [palette, setPalette] = useState<{ hex: string; count: number }[]>([]);
+  const [colorText, setColorText] = useState("#ffffff");
+  const [hover, setHover] = useState("");
+
+  // selection (rect marquee / magic wand) — maskRef is the canonical selection for the active doc
+  const maskRef = useRef<Uint8Array | null>(null);
+  const [selBox, setSelBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [selCount, setSelCount] = useState(0);
+  const [selVer, setSelVer] = useState(0);
+  const [wandTol, setWandTol] = useState(12);
+  const [wandGlobal, setWandGlobal] = useState(false);
+  const [shapeFill, setShapeFill] = useState(false);
+  const [dragBox, setDragBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const dragBoxRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const strokeRef = useRef<null | { kind: "marquee" | "shape"; start: [number, number]; base: Uint8ClampedArray | null }>(null);
+  const clipRef = useRef<{ w: number; h: number; data: Uint8ClampedArray } | null>(null);
+  const [clipCount, setClipCount] = useState(0);
+
+  // adjustments panel
+  const [adjustOpen, setAdjustOpen] = useState(false);
+  const [adj, setAdj] = useState<Adj>({ hue: 0, sat: 0, light: 0, bri: 0, con: 0 });
+  const adjBaseRef = useRef<Uint8ClampedArray | null>(null);
 
   // animation sidecar
   const [anim, setAnim] = useState<AnimInfo | null>(null);
@@ -88,6 +178,7 @@ export default function TextureEditor() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const refCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     setTabs([]);
@@ -247,6 +338,12 @@ export default function TextureEditor() {
   };
 
   const restoreTab = (t: TabSnap) => {
+    maskRef.current = null;
+    setSelBox(null);
+    setSelCount(0);
+    setSelVer((v) => v + 1);
+    setAdjustOpen(false);
+    adjBaseRef.current = null;
     dataRef.current = t.pixels;
     undoRef.current = [...t.undo];
     setUndoCount(t.undo.length);
@@ -265,6 +362,12 @@ export default function TextureEditor() {
   };
 
   const clearActive = () => {
+    maskRef.current = null;
+    setSelBox(null);
+    setSelCount(0);
+    setSelVer((v) => v + 1);
+    setAdjustOpen(false);
+    adjBaseRef.current = null;
     dataRef.current = null;
     undoRef.current = [];
     setUndoCount(0);
@@ -307,6 +410,12 @@ export default function TextureEditor() {
       dataRef.current = new Uint8ClampedArray(id.data);
       undoRef.current = [];
       setUndoCount(0);
+      maskRef.current = null;
+      setSelBox(null);
+      setSelCount(0);
+      setSelVer((v) => v + 1);
+      setAdjustOpen(false);
+      adjBaseRef.current = null;
       setDims({ w: img.width, h: img.height });
       setZoom(Math.max(1, Math.min(16, Math.floor(420 / Math.max(img.width, img.height)))));
       setCurrent(t);
@@ -420,6 +529,7 @@ export default function TextureEditor() {
     const hex = rgbToHex(refPixels.data[i], refPixels.data[i + 1], refPixels.data[i + 2]);
     setColor(hex);
     setSwatch(hex);
+    rememberColor(hex);
     setStatus(`Picked ${hex} from the reference${refPixels.data[i + 3] < 255 ? " (semi-transparent pixel)" : ""}`);
   };
 
@@ -454,6 +564,182 @@ export default function TextureEditor() {
     setVersion((v) => v + 1);
   };
 
+  // ---- recent colours (persisted in config.recent_colors) ----
+  const rememberColor = useCallback(
+    (hex: string) => {
+      const h = hex.toLowerCase();
+      if (!/^#[0-9a-f]{6}$/.test(h)) return;
+      const cur = config?.recent_colors ?? [];
+      if (cur[0] === h) return;
+      updateConfig({ recent_colors: [h, ...cur.filter((c) => c !== h)].slice(0, 24) });
+    },
+    [config, updateConfig],
+  );
+
+  useEffect(() => {
+    setColorText(color);
+  }, [color]);
+
+  // ---- selection (rect marquee + magic wand) ----
+  const applyMask = (m: Uint8Array | null) => {
+    maskRef.current = m;
+    if (!m || !dims) {
+      setSelBox(null);
+      setSelCount(0);
+    } else {
+      let x0 = dims.w, y0 = dims.h, x1 = -1, y1 = -1, count = 0;
+      for (let y = 0; y < dims.h; y++) {
+        const row = y * dims.w;
+        for (let x = 0; x < dims.w; x++) {
+          if (m[row + x]) {
+            count++;
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+          }
+        }
+      }
+      setSelCount(count);
+      setSelBox(count > 0 ? { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 } : null);
+    }
+    setSelVer((v) => v + 1);
+  };
+
+  const clearMask = () => applyMask(null);
+
+  const inMask = (x: number, y: number) => {
+    const m = maskRef.current;
+    return !m || (dims ? m[y * dims.w + x] === 1 : false);
+  };
+
+  const selectAll = () => {
+    if (!dims) return;
+    const m = new Uint8Array(dims.w * dims.h);
+    m.fill(1);
+    applyMask(m);
+    setStatus(`Selected all ${dims.w * dims.h} pixels`);
+  };
+
+  const wandSelect = (sx: number, sy: number, add: boolean) => {
+    const d = dataRef.current;
+    if (!d || !dims) return;
+    const { w, h } = dims;
+    const i0 = (sy * w + sx) * 4;
+    const tr = d[i0], tg = d[i0 + 1], tb = d[i0 + 2], ta = d[i0 + 3];
+    const thr = Math.round((wandTol / 100) * 255);
+    const match = (i: number) =>
+      Math.abs(d[i] - tr) <= thr &&
+      Math.abs(d[i + 1] - tg) <= thr &&
+      Math.abs(d[i + 2] - tb) <= thr &&
+      Math.abs(d[i + 3] - ta) <= thr;
+    const m = add && maskRef.current ? new Uint8Array(maskRef.current) : new Uint8Array(w * h);
+    let count = 0;
+    if (wandGlobal) {
+      for (let p = 0; p < w * h; p++) {
+        if (match(p * 4)) {
+          if (!m[p]) count++;
+          m[p] = 1;
+        }
+      }
+    } else {
+      const seen = new Uint8Array(w * h);
+      const stack: number[] = [sy * w + sx];
+      seen[sy * w + sx] = 1;
+      while (stack.length) {
+        const p = stack.pop() as number;
+        if (!match(p * 4)) continue;
+        if (!m[p]) count++;
+        m[p] = 1;
+        const x = p % w;
+        const y = (p - x) / w;
+        if (x > 0 && !seen[p - 1]) { seen[p - 1] = 1; stack.push(p - 1); }
+        if (x < w - 1 && !seen[p + 1]) { seen[p + 1] = 1; stack.push(p + 1); }
+        if (y > 0 && !seen[p - w]) { seen[p - w] = 1; stack.push(p - w); }
+        if (y < h - 1 && !seen[p + w]) { seen[p + w] = 1; stack.push(p + w); }
+      }
+    }
+    applyMask(m);
+    setStatus(`Magic wand: ${count} pixel(s) selected (tolerance ${wandTol}%)`);
+  };
+
+  const copySelection = (): boolean => {
+    const d = dataRef.current;
+    if (!d || !dims || !maskRef.current || !selBox) {
+      showToast("Select an area first — use the Select or Wand tool", "info");
+      return false;
+    }
+    const m = maskRef.current;
+    const out = new Uint8ClampedArray(selBox.w * selBox.h * 4);
+    for (let y = 0; y < selBox.h; y++) {
+      for (let x = 0; x < selBox.w; x++) {
+        const sx = selBox.x + x;
+        const sy = selBox.y + y;
+        if (sx < 0 || sy < 0 || sx >= dims.w || sy >= dims.h) continue;
+        if (!m[sy * dims.w + sx]) continue;
+        const si = (sy * dims.w + sx) * 4;
+        const di = (y * selBox.w + x) * 4;
+        out[di] = d[si];
+        out[di + 1] = d[si + 1];
+        out[di + 2] = d[si + 2];
+        out[di + 3] = d[si + 3];
+      }
+    }
+    clipRef.current = { w: selBox.w, h: selBox.h, data: out };
+    setClipCount(selBox.w * selBox.h);
+    return true;
+  };
+
+  const copySel = () => {
+    if (copySelection() && selBox) setStatus(`Copied selection (${selBox.w}×${selBox.h}) — use Paste to stamp it`);
+  };
+
+  const cutSel = () => {
+    const d = dataRef.current;
+    if (!d || !dims || !copySelection()) return;
+    pushUndo();
+    const m = maskRef.current as Uint8Array;
+    for (let p = 0; p < d.length / 4; p++) {
+      if (m[p]) {
+        const i = p * 4;
+        d[i] = 0;
+        d[i + 1] = 0;
+        d[i + 2] = 0;
+        d[i + 3] = 0;
+      }
+    }
+    setDirty(true);
+    setVersion((v) => v + 1);
+    setStatus("Cut selection to the internal clipboard");
+  };
+
+  const pasteClip = () => {
+    const d = dataRef.current;
+    const clip = clipRef.current;
+    if (!d || !dims || !clip) return;
+    pushUndo();
+    const ax = selBox ? selBox.x : 0;
+    const ay = selBox ? selBox.y : 0;
+    for (let y = 0; y < clip.h; y++) {
+      for (let x = 0; x < clip.w; x++) {
+        const tx = ax + x;
+        const ty = ay + y;
+        if (tx < 0 || ty < 0 || tx >= dims.w || ty >= dims.h) continue;
+        const si = (y * clip.w + x) * 4;
+        if (clip.data[si + 3] === 0) continue;
+        const di = (ty * dims.w + tx) * 4;
+        d[di] = clip.data[si];
+        d[di + 1] = clip.data[si + 1];
+        d[di + 2] = clip.data[si + 2];
+        d[di + 3] = clip.data[si + 3];
+      }
+    }
+    setDirty(true);
+    setVersion((v) => v + 1);
+    setStatus(`Pasted ${clip.w}×${clip.h} at ${ax}, ${ay}`);
+  };
+
+  // ---- pixel primitives (selection-aware) ----
   const setPixel = (x: number, y: number, rgba: [number, number, number, number]) => {
     const d = dataRef.current;
     if (!d || !dims) return;
@@ -463,6 +749,7 @@ export default function TextureEditor() {
         const px = x + dx;
         const py = y + dy;
         if (px < 0 || py < 0 || px >= dims.w || py >= dims.h) continue;
+        if (!inMask(px, py)) continue;
         const i = (py * dims.w + px) * 4;
         d[i] = rgba[0];
         d[i + 1] = rgba[1];
@@ -485,6 +772,7 @@ export default function TextureEditor() {
   const floodFill = (sx: number, sy: number, rgb: [number, number, number]) => {
     const d = dataRef.current;
     if (!d || !dims) return;
+    if (maskRef.current && !inMask(sx, sy)) return;
     const i0 = (sy * dims.w + sx) * 4;
     const target: [number, number, number, number] = [d[i0], d[i0 + 1], d[i0 + 2], d[i0 + 3]];
     if (target[0] === rgb[0] && target[1] === rgb[1] && target[2] === rgb[2] && target[3] === 255) return;
@@ -493,6 +781,7 @@ export default function TextureEditor() {
     while (stack.length) {
       const [x, y] = stack.pop() as [number, number];
       if (x < 0 || y < 0 || x >= dims.w || y >= dims.h) continue;
+      if (!inMask(x, y)) continue;
       const i = (y * dims.w + x) * 4;
       if (!fits(i)) continue;
       d[i] = rgb[0];
@@ -511,40 +800,283 @@ export default function TextureEditor() {
       const hex = rgbToHex(d[i], d[i + 1], d[i + 2]);
       setColor(hex);
       setSwatch(hex);
+      rememberColor(hex);
       return;
     }
     if (tool === "fill") {
       floodFill(x, y, hexToRgb(color));
     } else {
+      if (!inMask(x, y)) return;
       const rgb = hexToRgb(color);
       setPixel(x, y, tool === "eraser" ? [0, 0, 0, 0] : [rgb[0], rgb[1], rgb[2], 255]);
     }
     setVersion((v) => v + 1);
   };
 
+  // ---- shapes (line / rectangle / ellipse), drawn from the pointer-down anchor ----
+  const drawShape = (x0: number, y0: number, x1: number, y1: number) => {
+    const rgb = hexToRgb(color);
+    const rgba: [number, number, number, number] = [rgb[0], rgb[1], rgb[2], 255];
+    if (tool === "line") {
+      for (const [x, y] of linePx(x0, y0, x1, y1)) setPixel(x, y, rgba);
+      return;
+    }
+    const ax = Math.min(x0, x1), ay = Math.min(y0, y1), bx = Math.max(x0, x1), by = Math.max(y0, y1);
+    if (tool === "rect") {
+      if (shapeFill) {
+        for (let y = ay; y <= by; y++) for (let x = ax; x <= bx; x++) setPixel(x, y, rgba);
+      } else {
+        for (let x = ax; x <= bx; x++) {
+          setPixel(x, ay, rgba);
+          setPixel(x, by, rgba);
+        }
+        for (let y = ay; y <= by; y++) {
+          setPixel(ax, y, rgba);
+          setPixel(bx, y, rgba);
+        }
+      }
+      return;
+    }
+    const cx = (ax + bx) / 2, cy = (ay + by) / 2;
+    const rx = Math.max(0.5, (bx - ax) / 2), ry = Math.max(0.5, (by - ay) / 2);
+    const inside = (x: number, y: number) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+    for (let y = ay; y <= by; y++) {
+      for (let x = ax; x <= bx; x++) {
+        if (!inside(x, y)) continue;
+        if (shapeFill) setPixel(x, y, rgba);
+        else if (!inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)) setPixel(x, y, rgba);
+      }
+    }
+  };
+
+  // ---- adjustments (hue / saturation / lightness / brightness / contrast) ----
+  const applyAdjustments = (a: Adj, base: Uint8ClampedArray) => {
+    const d = dataRef.current;
+    if (!d || !dims) return;
+    const m = maskRef.current;
+    const out = new Uint8ClampedArray(base);
+    const total = dims.w * dims.h;
+    const bf = a.bri * 2.55;
+    const cf = (100 + a.con) / 100;
+    for (let p = 0; p < total; p++) {
+      if (m && !m[p]) continue;
+      const i = p * 4;
+      if (base[i + 3] === 0) continue;
+      const r = (base[i] + bf - 128) * cf + 128;
+      const g = (base[i + 1] + bf - 128) * cf + 128;
+      const b = (base[i + 2] + bf - 128) * cf + 128;
+      let [hh, ss, ll] = rgbToHsl(r, g, b);
+      hh = (hh + a.hue + 360) % 360;
+      ss = Math.min(1, Math.max(0, ss * (1 + a.sat / 100)));
+      ll = Math.min(1, Math.max(0, ll + (a.light / 100) * 0.5));
+      const [nr, ng, nb] = hslToRgb(hh, ss, ll);
+      out[i] = nr;
+      out[i + 1] = ng;
+      out[i + 2] = nb;
+    }
+    dataRef.current = out;
+    setVersion((v) => v + 1);
+  };
+
+  const openAdjust = () => {
+    const d = dataRef.current;
+    if (!d) return;
+    adjBaseRef.current = new Uint8ClampedArray(d);
+    setAdj({ hue: 0, sat: 0, light: 0, bri: 0, con: 0 });
+    setAdjustOpen(true);
+  };
+  const previewAdjust = (next: Adj) => {
+    setAdj(next);
+    if (adjBaseRef.current) applyAdjustments(next, adjBaseRef.current);
+  };
+  const applyAdjust = () => {
+    const base = adjBaseRef.current;
+    if (!base) return;
+    undoRef.current.push(base);
+    if (undoRef.current.length > 30) undoRef.current.shift();
+    setUndoCount(undoRef.current.length);
+    adjBaseRef.current = null;
+    setDirty(true);
+    setAdjustOpen(false);
+    addLog(
+      `Adjusted ${selCount > 0 ? "the selection" : "the whole texture"} — hue ${adj.hue}, saturation ${adj.sat}, lightness ${adj.light}, brightness ${adj.bri}, contrast ${adj.con}`,
+      "ok",
+    );
+    setStatus("Adjustments applied");
+  };
+  const cancelAdjust = () => {
+    if (adjBaseRef.current) {
+      dataRef.current = adjBaseRef.current;
+      setVersion((v) => v + 1);
+    }
+    adjBaseRef.current = null;
+    setAdjustOpen(false);
+    setStatus("Adjustments cancelled");
+  };
+
+  const quickOp = (kind: "invert" | "desaturate" | "grayscale") => {
+    const d = dataRef.current;
+    if (!d || !dims) return;
+    pushUndo();
+    const m = maskRef.current;
+    const total = dims.w * dims.h;
+    for (let p = 0; p < total; p++) {
+      if (m && !m[p]) continue;
+      const i = p * 4;
+      if (d[i + 3] === 0) continue;
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      if (kind === "invert") {
+        d[i] = 255 - r;
+        d[i + 1] = 255 - g;
+        d[i + 2] = 255 - b;
+      } else if (kind === "desaturate") {
+        const [hh, , ll] = rgbToHsl(r, g, b);
+        const [nr, ng, nb] = hslToRgb(hh, 0, ll);
+        d[i] = nr;
+        d[i + 1] = ng;
+        d[i + 2] = nb;
+      } else {
+        const y = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+        d[i] = y;
+        d[i + 1] = y;
+        d[i + 2] = y;
+      }
+    }
+    setDirty(true);
+    setVersion((v) => v + 1);
+    setStatus(kind === "invert" ? "Colours inverted" : kind === "desaturate" ? "Desaturated" : "Converted to grayscale");
+  };
+
+  // ---- pointer handling (paint, select, wand, shapes, hover readout) ----
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!current) return;
     const p = pixelAt(e);
     if (!p) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    pushUndo();
+    if (tool === "marquee") {
+      strokeRef.current = { kind: "marquee", start: p, base: null };
+      dragBoxRef.current = { x: p[0], y: p[1], w: 1, h: 1 };
+      setDragBox(dragBoxRef.current);
+      return;
+    }
+    if (tool === "wand") {
+      wandSelect(p[0], p[1], e.shiftKey);
+      return;
+    }
     if (tool === "picker") {
       applyAt(p[0], p[1]);
+      return;
+    }
+    pushUndo();
+    if (tool === "line" || tool === "rect" || tool === "ellipse") {
+      const base = dataRef.current ? new Uint8ClampedArray(dataRef.current) : null;
+      strokeRef.current = { kind: "shape", start: p, base };
+      drawingRef.current = true;
+      drawShape(p[0], p[1], p[0], p[1]);
+      setDirty(true);
+      setVersion((v) => v + 1);
       return;
     }
     drawingRef.current = true;
     setDirty(true);
     applyAt(p[0], p[1]);
   };
+
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current || !current) return;
+    if (!current || !dims) return;
     const p = pixelAt(e);
-    if (!p) return;
+    if (p) {
+      const d = dataRef.current;
+      if (d) {
+        const i = (p[1] * dims.w + p[0]) * 4;
+        setHover(`${p[0]}, ${p[1]} · ${rgbToHex(d[i], d[i + 1], d[i + 2])} · rgba(${d[i]}, ${d[i + 1]}, ${d[i + 2]}, ${d[i + 3]})`);
+      }
+    }
+    const st = strokeRef.current;
+    if (st) {
+      if (st.kind === "marquee") {
+        if (!p) return;
+        const x0 = Math.min(st.start[0], p[0]), y0 = Math.min(st.start[1], p[1]);
+        const x1 = Math.max(st.start[0], p[0]), y1 = Math.max(st.start[1], p[1]);
+        dragBoxRef.current = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+        setDragBox(dragBoxRef.current);
+        return;
+      }
+      if (st.kind === "shape") {
+        if (!p || !st.base) return;
+        dataRef.current = new Uint8ClampedArray(st.base);
+        drawShape(st.start[0], st.start[1], p[0], p[1]);
+        setVersion((v) => v + 1);
+        return;
+      }
+    }
+    if (!drawingRef.current || !p) return;
     applyAt(p[0], p[1]);
   };
+
   const onPointerUp = () => {
+    const st = strokeRef.current;
+    if (st && st.kind === "marquee") {
+      const box = dragBoxRef.current;
+      if (box && dims) {
+        const m = new Uint8Array(dims.w * dims.h);
+        for (let y = box.y; y < box.y + box.h; y++) {
+          for (let x = box.x; x < box.x + box.w; x++) {
+            if (x >= 0 && y >= 0 && x < dims.w && y < dims.h) m[y * dims.w + x] = 1;
+          }
+        }
+        applyMask(m);
+        setStatus(`Selected ${box.w}×${box.h} area`);
+      }
+      dragBoxRef.current = null;
+      setDragBox(null);
+    }
+    strokeRef.current = null;
     drawingRef.current = false;
   };
+
+  // dashed black/white selection outline (marching ants) + live marquee preview
+  useEffect(() => {
+    const cv = overlayCanvasRef.current;
+    if (!cv || !dims) return;
+    if (cv.width !== dims.w || cv.height !== dims.h) {
+      cv.width = dims.w;
+      cv.height = dims.h;
+    }
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, dims.w, dims.h);
+    const m = maskRef.current;
+    const paint = (x: number, y: number, alt: boolean) => {
+      if (x < 0 || y < 0 || x >= dims.w || y >= dims.h) return;
+      ctx.fillStyle = alt ? "#101010" : "#ffffff";
+      ctx.fillRect(x, y, 1, 1);
+    };
+    if (m && selBox) {
+      const x0 = Math.max(0, selBox.x - 1), y0 = Math.max(0, selBox.y - 1);
+      const x1 = Math.min(dims.w - 1, selBox.x + selBox.w), y1 = Math.min(dims.h - 1, selBox.y + selBox.h);
+      const sel = (x: number, y: number) => x >= 0 && y >= 0 && x < dims.w && y < dims.h && m[y * dims.w + x] === 1;
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          if (!sel(x, y)) continue;
+          const edge =
+            !sel(x, y - 1) || !sel(x, y + 1) || !sel(x - 1, y) || !sel(x + 1, y);
+          if (edge) paint(x, y, ((x + y) & 2) === 0);
+        }
+      }
+    }
+    if (dragBox && strokeRef.current?.kind === "marquee") {
+      const { x, y, w, h } = dragBox;
+      for (let i = 0; i < w; i++) {
+        paint(x + i, y, (i & 2) === 0);
+        paint(x + i, y + h - 1, (i & 2) === 0);
+      }
+      for (let j = 0; j < h; j++) {
+        paint(x, y + j, (j & 2) === 0);
+        paint(x + w - 1, y + j, (j & 2) === 0);
+      }
+    }
+  }, [selVer, dims, selBox, dragBox]);
 
   const transformPixels = (fn: (w: number, h: number) => { w: number; h: number; map: (x: number, y: number) => [number, number] }) => {
     const d = dataRef.current;
@@ -565,6 +1097,7 @@ export default function TextureEditor() {
     }
     dataRef.current = out;
     setDims({ w, h });
+    applyMask(null);
     setDirty(true);
     setVersion((v) => v + 1);
   };
@@ -578,7 +1111,10 @@ export default function TextureEditor() {
     if (!d || !swatch || swatch === color) return;
     pushUndo();
     const [from, to] = [swatch, color];
-    for (let i = 0; i < d.length; i += 4) {
+    const mask = maskRef.current;
+    for (let p = 0; p < d.length / 4; p++) {
+      if (mask && !mask[p]) continue;
+      const i = p * 4;
       if (d[i + 3] === 0) continue;
       if (rgbToHex(d[i], d[i + 1], d[i + 2]) === from) {
         const [r, g, b] = hexToRgb(to);
@@ -697,6 +1233,7 @@ export default function TextureEditor() {
           const c = await api.pickScreenColor();
           setColor(c.hex);
           setSwatch(c.hex);
+          rememberColor(c.hex);
           setStatus(`Picked ${c.hex} from the screen`);
           addLog(`Screen colour picked: ${c.hex}`, "info");
         } catch (e) {
@@ -791,15 +1328,56 @@ export default function TextureEditor() {
               </div>
               <div className="pixel-toolbar">
                 <div className="tool-buttons">
-                  {(["pencil", "eraser", "fill", "picker"] as Tool[]).map((t) => (
-                    <button key={t} className={`btn btn-sm ${tool === t ? "btn-primary" : "btn-ghost"}`} onClick={() => setTool(t)} title={t}>
-                      {t === "pencil" ? "Pencil" : t === "eraser" ? "Eraser" : t === "fill" ? "Fill" : "Pick"}
+                  {DRAW_TOOLS.map((t) => (
+                    <button key={t} className={`btn btn-sm ${tool === t ? "btn-primary" : "btn-ghost"}`} onClick={() => setTool(t)} title={TOOL_LABEL[t]}>
+                      {TOOL_LABEL[t]}
+                    </button>
+                  ))}
+                </div>
+                <div className="tool-buttons">
+                  {SELECT_TOOLS.map((t) => (
+                    <button
+                      key={t}
+                      className={`btn btn-sm ${tool === t ? "btn-primary" : "btn-ghost"}`}
+                      onClick={() => setTool(t)}
+                      title={t === "marquee" ? "Select a rectangular area" : "Magic wand: select by colour (tolerance below)"}
+                    >
+                      {TOOL_LABEL[t]}
+                    </button>
+                  ))}
+                </div>
+                <div className="tool-buttons">
+                  {SHAPE_TOOLS.map((t) => (
+                    <button key={t} className={`btn btn-sm ${tool === t ? "btn-primary" : "btn-ghost"}`} onClick={() => setTool(t)} title={`Draw a ${TOOL_LABEL[t].toLowerCase()} in the brush colour`}>
+                      {TOOL_LABEL[t]}
                     </button>
                   ))}
                 </div>
                 <label className="field-inline">
                   <span className="small muted">Colour</span>
-                  <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="color-input" />
+                  <input
+                    type="color"
+                    value={/^#[0-9a-fA-F]{6}$/.test(color) ? color : "#ffffff"}
+                    onChange={(e) => {
+                      setColor(e.target.value);
+                      rememberColor(e.target.value);
+                    }}
+                    className="color-input"
+                  />
+                  <input
+                    className="hex-input mono"
+                    value={colorText}
+                    onChange={(e) => {
+                      const v = e.target.value.trim();
+                      setColorText(v);
+                      if (/^#[0-9a-fA-F]{6}$/.test(v)) {
+                        setColor(v.toLowerCase());
+                        rememberColor(v.toLowerCase());
+                      }
+                    }}
+                    spellCheck={false}
+                    title="Hex colour (#rrggbb) — also shown as RGB under the palette"
+                  />
                 </label>
                 <label className="field-inline">
                   <span className="small muted">Brush</span>
@@ -861,17 +1439,92 @@ export default function TextureEditor() {
                   <Icon name="save" size={14} /> Save
                 </button>
               </div>
+              <div className="sel-row">
+                {tool === "wand" && (
+                  <>
+                    <label className="field-inline">
+                      <span className="small muted">Tolerance {wandTol}%</span>
+                      <input type="range" min={0} max={100} value={wandTol} onChange={(e) => setWandTol(Number(e.target.value))} />
+                    </label>
+                    <label className="checkbox small">
+                      <input type="checkbox" checked={wandGlobal} onChange={(e) => setWandGlobal(e.target.checked)} />
+                      <span>Whole texture</span>
+                    </label>
+                    <span className="muted small">Shift-click adds to the selection</span>
+                  </>
+                )}
+                {SHAPE_TOOLS.includes(tool) && (
+                  <label className="checkbox small">
+                    <input type="checkbox" checked={shapeFill} onChange={(e) => setShapeFill(e.target.checked)} />
+                    <span>Filled shape</span>
+                  </label>
+                )}
+                <span className="spacer" />
+                <span className={`badge ${selCount > 0 ? "badge-ok" : "badge-muted"}`} title="Current selection">
+                  {selCount > 0 ? `${selCount} px selected${selBox ? ` · ${selBox.w}×${selBox.h}` : ""}` : "No selection"}
+                </span>
+                <button className="btn btn-ghost btn-sm" onClick={selectAll} title="Select the whole texture">All</button>
+                <button className="btn btn-ghost btn-sm" onClick={clearMask} disabled={selCount === 0}>None</button>
+                <button className="btn btn-ghost btn-sm" onClick={copySel} disabled={selCount === 0}>Copy</button>
+                <button className="btn btn-ghost btn-sm" onClick={cutSel} disabled={selCount === 0}>Cut</button>
+                <button className="btn btn-ghost btn-sm" onClick={pasteClip} disabled={clipCount === 0} title="Paste at the selection's top-left corner">Paste</button>
+                <button className="btn btn-ghost btn-sm" onClick={() => quickOp("invert")} disabled={adjustOpen} title="Invert colours (selection or whole texture)">Invert</button>
+                <button className="btn btn-ghost btn-sm" onClick={() => quickOp("desaturate")} disabled={adjustOpen}>Desaturate</button>
+                <button className="btn btn-ghost btn-sm" onClick={() => quickOp("grayscale")} disabled={adjustOpen}>Grayscale</button>
+                <button
+                  className={`btn btn-sm ${adjustOpen ? "btn-primary" : "btn-ghost"}`}
+                  onClick={() => (adjustOpen ? cancelAdjust() : openAdjust())}
+                  title="Hue, saturation, lightness, brightness and contrast with live preview"
+                >
+                  Adjust…
+                </button>
+              </div>
+              {adjustOpen && (
+                <div className="adjust-panel">
+                  {ADJUST_SLIDERS.map(([key, label, min, max]) => (
+                    <label key={key} className="adjust-field">
+                      <span className="small muted">
+                        {label} <span className="mono">{adj[key] > 0 ? `+${adj[key]}` : adj[key]}</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={min}
+                        max={max}
+                        value={adj[key]}
+                        onChange={(e) => previewAdjust({ ...adj, [key]: Number(e.target.value) })}
+                      />
+                    </label>
+                  ))}
+                  <span className="muted small">
+                    Applies to {selCount > 0 ? "the selection" : "the whole texture"} — preview updates live.
+                  </span>
+                  <button className="btn btn-primary btn-sm" onClick={applyAdjust}>
+                    Apply
+                  </button>
+                  <button className="btn btn-ghost btn-sm" onClick={cancelAdjust}>
+                    Cancel
+                  </button>
+                </div>
+              )}
               <div className={`editor-stage-wrap ${refOpen ? "with-ref" : ""}`}>
                 <div className="editor-stage">
-                  <canvas
-                    ref={canvasRef}
-                    className="pixel-canvas pixelated"
-                    style={{ width: canvasCss, height: dims ? `${dims.h * zoom}px` : "0px" }}
-                    onPointerDown={onPointerDown}
-                    onPointerMove={onPointerMove}
-                    onPointerUp={onPointerUp}
-                    onPointerCancel={onPointerUp}
-                  />
+                  <div className="pixel-wrap" style={{ width: canvasCss, height: dims ? `${dims.h * zoom}px` : "0px" }}>
+                    <canvas
+                      ref={canvasRef}
+                      className="pixel-canvas pixelated"
+                      style={{ width: canvasCss, height: dims ? `${dims.h * zoom}px` : "0px" }}
+                      onPointerDown={onPointerDown}
+                      onPointerMove={onPointerMove}
+                      onPointerUp={onPointerUp}
+                      onPointerCancel={onPointerUp}
+                      onPointerLeave={() => setHover("")}
+                    />
+                    <canvas
+                      ref={overlayCanvasRef}
+                      className="pixel-overlay pixelated"
+                      style={{ width: canvasCss, height: dims ? `${dims.h * zoom}px` : "0px" }}
+                    />
+                  </div>
                 </div>
                 {refOpen && (
                   <div className="ref-pane">
@@ -910,6 +1563,30 @@ export default function TextureEditor() {
                 )}
               </div>
               <div className="palette-row">
+                <span className="small muted">Recent</span>
+                <div className="palette-swatches">
+                  {(config?.recent_colors ?? []).length === 0 && (
+                    <span className="muted small">Colours you pick or paint with appear here.</span>
+                  )}
+                  {(config?.recent_colors ?? []).map((hex) => (
+                    <button
+                      key={hex}
+                      className={`swatch ${color === hex ? "active" : ""}`}
+                      style={{ background: hex }}
+                      title={`${hex} (recent)`}
+                      onClick={() => {
+                        setColor(hex);
+                        setSwatch(hex);
+                      }}
+                    />
+                  ))}
+                </div>
+                <span className="spacer" />
+                <span className="hover-readout mono small muted" title="Pixel under the cursor: x, y · hex · rgba">
+                  {hover || "—"}
+                </span>
+              </div>
+              <div className="palette-row">
                 <span className="small muted">Palette</span>
                 <div className="palette-swatches">
                   {palette.map((p) => (
@@ -921,6 +1598,7 @@ export default function TextureEditor() {
                       onClick={() => {
                         setColor(p.hex);
                         setSwatch(p.hex);
+                        rememberColor(p.hex);
                       }}
                     />
                   ))}

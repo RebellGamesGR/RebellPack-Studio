@@ -116,6 +116,7 @@ const DEFAULT_CONFIG: Config = {
   custom_resourcepacks: "",
   advanced_mode: false,
   recent_packs: [],
+  recent_colors: [],
 };
 
 type StudioContextValue = {

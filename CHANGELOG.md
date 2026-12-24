@@ -2,6 +2,47 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.2.0-beta.1] — 2026-12-24 — BETA
+
+**Texture Studio, part 1** — selection tools, the magic wand, shapes, colour adjustments and colour readouts in the
+Texture Editor.
+
+### Selection
+
+- **Select tool** (rectangular marquee, live drag preview) and **Magic wand** (flood-select by colour, tolerance
+  slider 0–100%, "whole texture" global toggle, Shift-click adds to the selection). Selection is drawn as a
+  dashed black/white outline on an overlay canvas.
+- **All / None / Copy / Cut / Paste** buttons; copy/cut use an internal clipboard (transparent outside the mask) and
+  Paste stamps at the selection's top-left corner — the clipboard survives tab switches in the window.
+- Painting, erasing, fill, replace-colour and all adjustments respect the selection; **All** selects the whole
+  texture, **None** clears it. Selection resets when switching tabs, opening a texture or rotating/flipping.
+
+### Shapes
+
+- **Line**, **Rect** and **Ellipse** tools with live preview while dragging; "Filled shape" toggle for rectangle and
+  ellipse; brush size and the colour field apply; masked by the selection.
+
+### Adjustments
+
+- **Adjust…** panel: Hue, Saturation, Lightness, Brightness and Contrast sliders with **live preview**, **Apply** and
+  **Cancel** (one undo entry, one log line). Applies to the selection when there is one, otherwise the whole texture;
+  fully transparent pixels are left alone.
+- Quick one-click ops: **Invert**, **Desaturate**, **Grayscale** (respect the selection).
+
+### Colour UX
+
+- Toolbar hex field next to the colour picker (type `#rrggbb` to set the colour) and a live **hover readout**
+  (`x, y · #hex · rgba(…)`) for the pixel under the cursor.
+- **Recent colours** row: every colour you pick (canvas picker, reference pane, screen picker, palette, hex field,
+  colour picker) is remembered newest-first in `config.recent_colors` (capped at 24) and shown as clickable swatches.
+
+### Notes
+
+- Still to come for v4.2 (next beta): mirror X/Y symmetry while painting, grid overlay, tile preview, keyboard
+  shortcuts, and the animation builder (strip splitter, timing controls, frame timeline, speed-accurate preview,
+  animated badge in the Texture Browser).
+- `config.rs` gained `recent_colors: Vec<String>` with a serde default; `npx tsc --noEmit` clean.
+
 ## [4.1.0-beta.2] — 2026-12-24 — BETA
 
 Completes the v4.1 "Lists and Context" beta: pop-out editor windows, screen colour picking, and context menus on the
