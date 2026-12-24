@@ -74,7 +74,7 @@ export default function Workflow() {
       src = await pickFolder("Select the old resource pack to migrate");
     }
     if (!src) return;
-    const outSuffix = isCustom && customTarget ? customTarget.info.suffix : target?.suffix ?? "26.3";
+    const outSuffix = isCustom && customTarget ? customTarget.info.suffix : target?.suffix ?? "26.4";
     const out = `${src.replace(/[\\/]+$/, "")}_${outSuffix}`;
     const targetNote = isCustom && customTarget
       ? `the layout of ${customTarget.info.label} (${customFmtText(customTarget.info)}) — files are renamed onto the paths that pack ships; anything it does not have stays on its legacy path`
@@ -251,7 +251,7 @@ export default function Workflow() {
         <div className="target-row">
           <span className="field-label">Target version</span>
           <div className="chip-row">
-            {(targets.length ? targets : [{ id: "26.4", label: "Minecraft 26.4 (current)", suffix: "26.3", packFormat: null } as MigrationTarget]).map((t) => (
+            {(targets.length ? targets : [{ id: "26.4", label: "Minecraft 26.4 (current)", suffix: "26.4", packFormat: null } as MigrationTarget]).map((t) => (
               <button
                 key={t.id}
                 className={`chip ${t.id === targetId ? "chip-ok" : ""}`}

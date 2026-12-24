@@ -156,7 +156,7 @@ for each tool, and the selected pack is shared across all of them.
 
 1. Click the pack chip in the top bar and choose your resource pack folder.
 2. Open **Workflow** and run **Migration** if the pack predates 1.13 (the output is written next to the source pack as
-   `<name>_26.3`, with a ZIP and report).
+   `<name>_26.4`, with a ZIP and report).
 3. Run **Validate** — fix or repair anything it flags.
 4. Use **Texture Browser**, **Model Editor** and **GUI Tools** to adjust the pack; the inspector and backups are there
    when you need them.
@@ -175,9 +175,9 @@ For every file in the legacy pack the studio builds a set of candidate modern pa
    `textures/effect/` → `textures/mob_effect/`, `textures/entity/endercrystal/` → `textures/entity/end_crystal/`).
 3. **Rename maps** for block, item and entity textures.
 4. **Entity naming** — 1.12 `entity/<mob>/<variant>.png` maps to `entity/<mob>/<mob>_<variant>.png`.
-5. **Same-file-name candidates** from the target 26.3 path list.
+5. **Same-file-name candidates** from the target 26.4 path list.
 
-Candidates that actually exist in the 26.3 path list are preferred; the one sharing the longest matching folder prefix
+Candidates that actually exist in the 26.4 path list are preferred; the one sharing the longest matching folder prefix
 wins. When several tie, the candidate derived directly from the legacy path (steps 1–4) is chosen, then lexicographic
 order — the result is deterministic and keeps textures in their proper folder. Files with no in-scope candidate are
 copied on their legacy path and listed in the migration report.
@@ -225,7 +225,7 @@ panorama sides — those are rebuilt by the game or by the repair step).
 - **Portable mode**: when a `portable.txt` marker sits next to the executable (the portable ZIP ships with one), the
   studio keeps `config.json` and the vanilla library in a `data\` folder beside the exe instead — move the folder
   anywhere, including a USB stick, and your settings travel with it.
-- Migrated packs: `<source>_26.3\` plus `<source>_26.3.zip` and `<source>_26.3_migration_report.txt` next to the source.
+- Migrated packs: `<source>_26.4\` plus `<source>_26.4.zip` and `<source>_26.4_migration_report.txt` next to the source.
 - Resized packs: `<pack>_resized_<resolution>\` next to the pack.
 - Backups: `<pack>_backup_<YYYYMMDD_HHMMSS>.zip` next to the pack.
 - Restored backups: `<pack>_restored_<YYYYMMDD_HHMMSS>\` next to the pack.

@@ -2,6 +2,18 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.6.0-beta.2] — 2026-12-24 — BETA
+
+Fix: the current 26.x migration target printed **26.3** in its output name while the target chooser said 26.4.
+
+- `data.rs::CURRENT_TARGET_SUFFIX` is now `26.4`, so migrating to the current target writes
+  `<source>_26.4\`, `<source>_26.4.zip` and `<source>_26.4_migration_report.txt` — consistent with the
+  "Minecraft 26.4 (current)" chip, the target id and `pack.mcmeta`'s 26.x format range.
+- UI fallbacks and texts updated: Workflow's default suffix fallback, the pack-intent modal ("Migrate to 26.4"),
+  `packaging/portable-README.txt`, README examples. Older names (`_26.3`) are not produced any more; previously
+  migrated `_26.3` folders are of course untouched.
+- Rust test asserts the default current-target output ends with `_26.4` (folder, ZIP and report).
+
 ## [4.6.0-beta.1] — 2026-12-24 — BETA
 
 Custom pack targets: migrate a legacy pack into the layout of **another resource pack folder**.

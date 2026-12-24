@@ -150,7 +150,7 @@ export function PackIntentModal() {
             className={legacy ? "btn btn-primary" : "btn btn-ghost"}
             onClick={() => dismissIntent("migrate")}
           >
-            <Icon name="workflow" size={15} /> Migrate to 26.3
+            <Icon name="workflow" size={15} /> Migrate to 26.4
           </button>
         </>
       }
@@ -163,13 +163,13 @@ export function PackIntentModal() {
         )}
         {legacy ? (
           <p className="confirm-text">
-            <strong>Migrate to 26.3</strong> converts it into a modern pack in a new folder (recommended — Export and
+            <strong>Migrate to 26.4</strong> converts it into a modern pack in a new folder (recommended — Export and
             Deploy need the migrated copy). <strong>Browse &amp; edit</strong> opens the folder as it is, which is handy
             for a quick look or fixing something before migrating.
           </p>
         ) : (
           <p className="confirm-text">
-            <strong>Browse &amp; edit</strong> opens the pack in the studio. <strong>Migrate to 26.3</strong> creates a
+            <strong>Browse &amp; edit</strong> opens the pack in the studio. <strong>Migrate to 26.4</strong> creates a
             fresh migrated copy in a new folder; the original is never touched.
           </p>
         )}

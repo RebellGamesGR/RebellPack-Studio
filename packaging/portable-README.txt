@@ -13,7 +13,7 @@ RUN
 
 FIRST STEPS
   1. Click the pack chip in the top bar and select your resource pack folder.
-  2. Open "Workflow" and run Migration if the pack is from 1.12 (output: <name>_26.3).
+  2. Open "Workflow" and run Migration if the pack is from 1.12 (output: <name>_26.4).
   3. Run Validate and repair anything it flags.
   4. Browse textures / edit models / GUI tools as needed.
   5. Run Export Pack to build <pack>_export.zip.

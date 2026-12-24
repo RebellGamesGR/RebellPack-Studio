@@ -80,8 +80,9 @@ pub fn entity_sizes() -> &'static HashMap<String, [u32; 2]> {
 
 /// Id of the current target (the 26.x layout the rest of the app validates against).
 pub const CURRENT_TARGET_ID: &str = "26.4";
-/// Folder suffix used for the default 26.x migration output (`<name>_26.3` — kept for compatibility).
-pub const CURRENT_TARGET_SUFFIX: &str = "26.3";
+/// Folder suffix used for the default 26.x migration output (`<name>_26.4` — matches the target id
+/// and label shown in the UI).
+pub const CURRENT_TARGET_SUFFIX: &str = "26.4";
 
 /// A destination layout for migration. The current target reuses the existing embedded 26.4 data;
 /// older targets come from `target_profiles.json` (paths, entity texture sizes and 1.12 rename maps

@@ -52,6 +52,13 @@ fn migrate_validate_export_repair_roundtrip() {
     let meta_after = fs::read_to_string(out.join("pack.mcmeta")).unwrap();
     assert!(meta_after.contains("min_format"), "{meta_after}");
     assert!(meta_after.contains("selftest"), "description should be preserved: {meta_after}");
+    // Default output folder for the current 26.x target carries the 26.4 suffix (matches the target label).
+    let mig_default = migrate::migrate_pack(&p(&src), None, None).unwrap();
+    assert!(mig_default.out_dir.ends_with("legacy_26.4"), "{}", mig_default.out_dir);
+    assert_eq!(mig_default.target, "26.4");
+    assert!(tmp.join("legacy_26.4.zip").is_file());
+    assert!(tmp.join("legacy_26.4_migration_report.txt").is_file());
+    assert!(tmp.join("legacy_26.4/assets/minecraft/textures/block/oak_planks.png").is_file());
 
     let v = validate::validate_pack(&p(&out)).unwrap();
     assert_eq!(v.errors, 0, "issues: {:#?}", v.issues);
@@ -629,7 +636,7 @@ fn v3_hygiene_animation_packmeta_preview_and_deploy() {
     fs::create_dir_all(src_leg.join("assets/minecraft/textures/blocks")).unwrap();
     fs::write(src_leg.join("pack.mcmeta"), r#"{"pack":{"pack_format":3,"description":"x"}}"#).unwrap();
     write_solid_png(&src_leg.join("assets/minecraft/textures/blocks/tallgrass.png"), 16, 16, [0, 255, 0, 255]);
-    let mig = migrate::migrate_pack(&p(&src_leg), Some(p(&tmp.join("legacy_grass_26.3"))), None).unwrap();
+    let mig = migrate::migrate_pack(&p(&src_leg), Some(p(&tmp.join("legacy_grass_26.4"))), None).unwrap();
     let mo = PathBuf::from(&mig.out_dir);
     assert!(mo.join("assets/minecraft/textures/block/short_grass.png").is_file(), "tallgrass -> block/short_grass.png");
     assert!(!mo.join("assets/minecraft/textures/colormap/grass.png").exists(), "must not map grass into colormap/");
