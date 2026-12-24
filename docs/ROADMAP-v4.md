@@ -220,8 +220,13 @@ checkpoint before v4 work starts (or v4 work can begin straight away — your ca
 - Export polish: Export selected textures/models as ZIP, right-click *Export copy…*, drag-out where supported.
 - Acceptance: create a model from a gallery template, import its texture, export both, open in game.
 
-### v4.4 — "Versions and Bases" — *only if wanted after the above*
-- Additional migration targets (needs per-version rename maps as data), or explicit "26.x only" statement in UI.
+### v4.4 — "Versions and Bases" — *shipped as v4.4.0-beta.1 (older migration targets)*
+- ✅ Older migration targets: **1.20.1** and **1.16.5** (pack_format 15 / 6) alongside the current 26.x target.
+  Each target profile is built from that version's official client jar by `scripts/build_target_profiles.py`
+  (asset path manifest, entity texture sizes for the UV aspect check, rename maps projected from the 26.x maps —
+  a target is only accepted at ≥ 80 % rename coverage). Armour stays in `textures/models/armor/` for older
+  targets; the 1.12 cow fits 1.16.5/1.20.1 and is carried over (26.x still refuses it). New targets are added
+  by appending a spec to TARGETS in the script and re-running it.
 - Vanilla-folder copy options in the new-pack wizard (if not already delivered in v4.0).
 - Any deferred editor utilities (clone/stamp, dither, outline).
 

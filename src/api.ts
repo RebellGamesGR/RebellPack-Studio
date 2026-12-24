@@ -77,7 +77,19 @@ export type MigrateStats = {
   collisions: number;
 };
 
+export type MigrationTarget = {
+  id: string;
+  label: string;
+  /** Suffix appended to the source folder name for the default output folder. */
+  suffix: string;
+  /** pack_format the target writes; null for the current 26.x range target. */
+  packFormat: number | null;
+};
+
 export type MigrateResult = {
+  /** Target layout that was written (`26.4`, `1.20.1`, `1.16.5`, …). */
+  target: string;
+  targetLabel: string;
   outDir: string;
   zipPath: string;
   reportPath: string;
@@ -210,8 +222,9 @@ export const api = {
 
   analyzePack: (packDir: string) => invoke<PackSummary>("analyze_pack", { packDir }),
   validatePack: (packDir: string) => invoke<ValidateResult>("validate_pack", { packDir }),
-  migratePack: (sourceDir: string, outputDir?: string | null) =>
-    invoke<MigrateResult>("migrate_pack", { sourceDir, outputDir: outputDir ?? null }),
+  migratePack: (sourceDir: string, outputDir?: string | null, target?: string | null) =>
+    invoke<MigrateResult>("migrate_pack", { sourceDir, outputDir: outputDir ?? null, target: target ?? null }),
+  migrationTargets: () => invoke<MigrationTarget[]>("migration_targets"),
   exportPack: (packDir: string) => invoke<ExportResult>("export_pack", { packDir }),
   repairPack: (packDir: string) => invoke<RepairResult>("repair_pack", { packDir }),
   diffPacks: (oldDir: string, newDir: string) => invoke<DiffResult>("diff_packs", { oldDir, newDir }),

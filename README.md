@@ -182,7 +182,8 @@ panorama sides — those are rebuilt by the game or by the repair step).
 | **Dashboard** | Pack health at a glance: file/PNG counts, size, errors, warnings, workflow stepper, activity log |
 | **Workflow** | Guided one-window actions: migrate, validate, auto-fix, export, with console output and migration stats |
 | **All Tools** | Launch pad with every workspace grouped by stage |
-| **Workflow** | Guided one-window actions inside the Migrate job (migration → health check → validate → export) |
+| **Older targets** *(v4.4)* | Migrate a legacy 1.12 pack to the current **26.x** layout or to **1.20.1** / **1.16.5** — target-specific rename maps, path manifests and entity texture sizes built from each version's official client jar; writes that version's `pack_format` and keeps pre-26.x folders (armour layers, old paths) in place |
+| **Workflow** | Guided one-window actions inside the Migrate job (target version chips → migration → 26.x health check → validate → export) |
 | **Validator** | Full pack health checks with filterable issues (All / Errors / Warnings / Passed) |
 | **Vanilla Library** | Downloaded 26.4.1 client jar: browse all vanilla assets, preview, override into the pack |
 | **Deploy & Pack Info** | Launcher detection + "Export & install" into resourcepacks, `pack.mcmeta` editor, `pack.png` icon setter |

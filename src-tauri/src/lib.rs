@@ -41,6 +41,7 @@ pub fn run() {
             commands::analyze_pack,
             commands::validate_pack,
             commands::migrate_pack,
+            commands::migration_targets,
             commands::export_pack,
             commands::pack_is_legacy,
             commands::repair_pack,

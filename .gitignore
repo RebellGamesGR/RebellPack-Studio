@@ -5,3 +5,4 @@ src-tauri/gen
 release-assets
 *.log
 .DS_Store
+.cache-targets/

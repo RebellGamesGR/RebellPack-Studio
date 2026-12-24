@@ -3273,3 +3273,8 @@ button:disabled {
 .mv-fbtn.on { border-color: var(--accent-border); background: var(--accent-soft); color: var(--fg); }
 .mv-fbtn-name { font-size: 11px; font-weight: 700; }
 .mv-fbtn-var { font-size: 9.5px; font-family: var(--mono); max-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+
+/* v4.4 — migration target chooser */
+.target-row { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.target-row .chip-row { flex-wrap: wrap; }

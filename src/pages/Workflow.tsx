@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { api, baseName, fmtNumber, pickFolder, type MigrateResult, type RefReport, type ValidateResult } from "../api";
+import { useEffect, useState } from "react";
+import { api, baseName, fmtNumber, pickFolder, type MigrationTarget, type MigrateResult, type RefReport, type ValidateResult } from "../api";
 import { Icon } from "../components/Icon";
 import { LogPanel } from "../components/LogPanel";
 import { Stepper, defaultSteps } from "../components/Stepper";
@@ -28,6 +28,22 @@ export default function Workflow() {
   } = useStudio();
   const [lastMigrate, setLastMigrate] = useState<MigrateResult | null>(null);
   const [health, setHealth] = useState<{ refs: RefReport; v: ValidateResult } | null>(null);
+  const [targets, setTargets] = useState<MigrationTarget[]>([]);
+  const [targetId, setTargetId] = useState("26.4");
+
+  useEffect(() => {
+    api
+      .migrationTargets()
+      .then((ts) => {
+        setTargets(ts);
+        if (ts.length && !ts.some((t) => t.id === targetId)) setTargetId(ts[0].id);
+      })
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const target = targets.find((t) => t.id === targetId) ?? null;
+  const targetIsCurrent = !target || target.packFormat === null;
 
   const hasPack = Boolean(packDir) && Boolean(summary?.exists);
   const steps = defaultSteps({ hasPack, validatedClean: validation ? validation.errors === 0 : false, migrateDone: Boolean(lastMigrate) });
@@ -41,17 +57,20 @@ export default function Workflow() {
       src = await pickFolder("Select the old resource pack to migrate");
     }
     if (!src) return;
-    const out = `${src.replace(/[\\/]+$/, "")}_26.3`;
+    const out = `${src.replace(/[\\/]+$/, "")}_${target?.suffix ?? "26.3"}`;
+    const targetNote = targetIsCurrent
+      ? "the modern 26.x layout"
+      : `the ${target?.label ?? targetId} layout (pack_format ${target?.packFormat}) — renamed to ${targetId} paths, textures that do not fit that version are left out`;
     const ok = await confirm({
       title: "Migrate pack",
-      message: `Migrate “${baseName(src)}” to the modern 26.x layout?\n\nOutput folder:\n${out}\n\nA ZIP and a migration report are written next to it.`,
+      message: `Migrate “${baseName(src)}” to ${targetNote}?\n\nOutput folder:\n${out}\n\nA ZIP and a migration report are written next to it.`,
       confirmLabel: "Start migration",
     });
     if (!ok) return;
     setHealth(null);
     const res = await run("Migrating pack…", async () => {
-      addLog(`Migrating ${src} → ${out}`, "cmd");
-      const r = await api.migratePack(src, out);
+      addLog(`Migrating ${src} → ${out} (target: ${target?.label ?? targetId})`, "cmd");
+      const r = await api.migratePack(src, out, targetIsCurrent ? null : targetId);
       addLog(
         `source ${r.stats.source} · copied ${r.stats.copied} · mapped ${r.stats.mapped} · unmapped ${r.stats.unmapped} · skipped ${r.stats.skipped} · collisions ${r.stats.collisions}`,
       );
@@ -65,6 +84,23 @@ export default function Workflow() {
       setLastMigrate(res);
       setPackDir(res.outDir);
       showToast(`Migrated to ${baseName(res.outDir)}`, "ok");
+      if (!targetIsCurrent) {
+        // The post-migration health check validates against the 26.x manifest, so it only makes
+        // sense for the current target. Older targets finish with the report + stats instead.
+        setStatus(`Migration complete — ${res.stats.mapped} mapped, ${res.stats.unmapped} unresolved (target ${res.targetLabel})`);
+        if (job === "migrate") {
+          completeJob({
+            title: "Migration complete",
+            message: `“${baseName(src)}” was migrated to the ${res.targetLabel} layout as “${baseName(res.outDir)}”. ${res.stats.mapped} file(s) mapped, ${res.stats.unmapped} left on legacy paths${res.incompatible.length ? `, ${res.incompatible.length} texture(s) left out because they do not fit ${res.target}` : ""}. See the report for details.`,
+            actions: [
+              { label: "Open the output folder", run: () => void api.openPath(res.outDir).catch(() => undefined) },
+              { label: "Validate the pack", run: () => navigate("validate") },
+              { label: "Export & deploy", primary: true, run: () => navigate("deploy") },
+            ],
+          });
+        }
+        return;
+      }
       // Health check straight after migrating: validation + broken texture/model references.
       const checks = await run("Checking the migrated pack…", async () => {
         const [v, refs] = await Promise.all([api.validatePack(res.outDir), api.checkReferences(res.outDir)]);
@@ -172,7 +208,7 @@ export default function Workflow() {
               <p className="muted">
                 {packDir
                   ? `Working on “${baseName(packDir)}”. Press Run Migration below — if it is an un-migrated 1.12 pack it is converted directly; the original is never changed.`
-                  : "First select the old resource pack folder (the one with textures/blocks inside). The migration writes a new 26.x folder, a ZIP and a report next to it."}
+                  : "First select the old resource pack folder (the one with textures/blocks inside). The migration writes a new folder, a ZIP and a report next to it."}
               </p>
             </div>
           </div>
@@ -191,6 +227,26 @@ export default function Workflow() {
             <h3>Guided workflow</h3>
             <p className="muted">Run the main pack operations in one window. Repair actions always create a backup first.</p>
           </div>
+        </div>
+        <div className="target-row">
+          <span className="field-label">Target version</span>
+          <div className="chip-row">
+            {(targets.length ? targets : [{ id: "26.4", label: "Minecraft 26.4 (current)", suffix: "26.3", packFormat: null } as MigrationTarget]).map((t) => (
+              <button
+                key={t.id}
+                className={`chip ${t.id === targetId ? "chip-ok" : ""}`}
+                onClick={() => setTargetId(t.id)}
+                title={t.packFormat === null ? "Current 26.x layout (min_format 97 – max_format 104)" : `Writes pack_format ${t.packFormat} and renames files to the ${t.label} layout`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <p className="muted small">
+            {targetIsCurrent
+              ? "The current 26.x layout: rename maps, equipment textures, 26.x pack.mcmeta and a post-migration health check."
+              : `Older ${target?.label} layout: files are renamed to that version's paths, armour and other pre-26.x folders stay put, textures that do not fit its mob models are left out, and pack.mcmeta gets pack_format ${target?.packFormat}.`}
+          </p>
         </div>
         <Stepper steps={steps} onStep={() => undefined} compact />
       </div>

@@ -43,7 +43,7 @@ fn migrate_validate_export_repair_roundtrip() {
     .unwrap();
 
     let out = tmp.join("modern");
-    let mig = migrate::migrate_pack(&p(&src), Some(p(&out))).unwrap();
+    let mig = migrate::migrate_pack(&p(&src), Some(p(&out)), None).unwrap();
     assert!(mig.stats.mapped >= 2, "stats: {:?}", mig.stats);
     assert!(out.join("assets/minecraft/textures/block/oak_planks.png").is_file());
     assert!(out.join("assets/minecraft/textures/item/golden_apple.png").is_file());
@@ -357,7 +357,7 @@ fn real_pack_migration_matches_python_baseline() {
     }
     let tmp = scratch("realpack");
     let out = tmp.join("out");
-    let res = migrate::migrate_pack(&p(&src), Some(p(&out))).unwrap();
+    let res = migrate::migrate_pack(&p(&src), Some(p(&out)), None).unwrap();
     eprintln!("real stats: {:?}", res.stats);
     assert_eq!(res.stats.source, 1679);
     assert_eq!(res.stats.copied, 1255);
@@ -418,7 +418,7 @@ fn real_pack_migration_matches_python_baseline() {
 
     // Determinism: a second run produces the identical file set and stats.
     let out2 = tmp.join("out2");
-    let res2 = migrate::migrate_pack(&p(&src), Some(p(&out2))).unwrap();
+    let res2 = migrate::migrate_pack(&p(&src), Some(p(&out2)), None).unwrap();
     let ours: BTreeSet<String> = fsutil::walk_files(&out)
         .iter()
         .map(|f| fsutil::rel_forward(&out, f))
@@ -621,7 +621,7 @@ fn v3_hygiene_animation_packmeta_preview_and_deploy() {
     fs::create_dir_all(src_leg.join("assets/minecraft/textures/blocks")).unwrap();
     fs::write(src_leg.join("pack.mcmeta"), r#"{"pack":{"pack_format":3,"description":"x"}}"#).unwrap();
     write_solid_png(&src_leg.join("assets/minecraft/textures/blocks/tallgrass.png"), 16, 16, [0, 255, 0, 255]);
-    let mig = migrate::migrate_pack(&p(&src_leg), Some(p(&tmp.join("legacy_grass_26.3")))).unwrap();
+    let mig = migrate::migrate_pack(&p(&src_leg), Some(p(&tmp.join("legacy_grass_26.3"))), None).unwrap();
     let mo = PathBuf::from(&mig.out_dir);
     assert!(mo.join("assets/minecraft/textures/block/short_grass.png").is_file(), "tallgrass -> block/short_grass.png");
     assert!(!mo.join("assets/minecraft/textures/colormap/grass.png").exists(), "must not map grass into colormap/");
@@ -811,5 +811,69 @@ fn v43_export_zip_bundles_files_and_skips_missing() {
     )
     .unwrap();
     assert_eq!(dup.files, 1);
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+
+#[test]
+fn migrate_to_older_targets_uses_version_layouts_and_pack_format() {
+    let tmp = scratch("older_targets");
+    let src = tmp.join("legacy");
+    for d in [
+        "assets/minecraft/textures/blocks",
+        "assets/minecraft/textures/models/armor",
+        "assets/minecraft/textures/entity/cow",
+    ] {
+        fs::create_dir_all(src.join(d)).unwrap();
+    }
+    write_solid_png(&src.join("assets/minecraft/textures/blocks/stone.png"), 16, 16, [1, 2, 3, 255]);
+    // 1.12 diamond armour layer (64x32) — in 1.16.5 the file lives at the same path; only 26.x
+    // moved it to textures/entity/equipment/humanoid.
+    write_solid_png(&src.join("assets/minecraft/textures/models/armor/diamond_layer_1.png"), 64, 32, [1, 2, 3, 255]);
+    // 1.12 cow (64x32) matches the 1.16.5 cow UV; the 26.x cow is 64x64 so 26.x refuses it.
+    write_solid_png(&src.join("assets/minecraft/textures/entity/cow/cow.png"), 64, 32, [1, 2, 3, 255]);
+    fs::write(src.join("pack.mcmeta"), r#"{"pack": {"pack_format": 3, "description": "old pack"}}"#).unwrap();
+
+    let list = migrate::target_list();
+    assert_eq!(list[0].id, data::CURRENT_TARGET_ID, "current target listed first");
+    assert!(list.iter().any(|t| t.id == "1.20.1" && t.pack_format == Some(15)), "{list:?}");
+    assert!(list.iter().any(|t| t.id == "1.16.5" && t.pack_format == Some(6)), "{list:?}");
+    assert_eq!(list[0].pack_format, None);
+
+    // Unknown target is rejected with the available ids.
+    let err = migrate::migrate_pack(&p(&src), None, Some("1.7.10".into())).unwrap_err();
+    assert!(err.contains("Unknown migration target") && err.contains("1.16.5"), "{err}");
+
+    // 1.16.5 target, default output folder name uses the version suffix.
+    let m16 = migrate::migrate_pack(&p(&src), None, Some("1.16.5".into())).unwrap();
+    assert_eq!(m16.target, "1.16.5");
+    assert!(m16.out_dir.ends_with("legacy_1.16.5"), "{}", m16.out_dir);
+    let out16 = tmp.join("legacy_1.16.5");
+    assert!(out16.join("assets/minecraft/textures/block/stone.png").is_file());
+    assert!(out16.join("assets/minecraft/textures/models/armor/diamond_layer_1.png").is_file(), "armour stays on the 1.16 path");
+    assert!(!out16.join("assets/minecraft/textures/entity/equipment").exists(), "no equipment folder in 1.16.5");
+    assert!(out16.join("assets/minecraft/textures/entity/cow/cow.png").is_file(), "1.12 cow fits 1.16.5");
+    assert!(!m16.incompatible.iter().any(|r| r.contains("cow")), "cow must not be blocked for 1.16.5: {:?}", m16.incompatible);
+    let meta16 = fs::read_to_string(out16.join("pack.mcmeta")).unwrap();
+    assert!(meta16.contains("\"pack_format\": 6"), "{meta16}");
+    assert!(!meta16.contains("min_format"), "legacy targets write pack_format only: {meta16}");
+    assert!(meta16.contains("old pack"), "description preserved: {meta16}");
+    let report16 = fs::read_to_string(&m16.report_path).unwrap();
+    assert!(report16.contains("target: 1.16.5"), "{report16}");
+
+    // 1.20.1 target writes pack_format 15.
+    let m20 = migrate::migrate_pack(&p(&src), Some(p(&tmp.join("out20"))), Some("1.20.1".into())).unwrap();
+    assert_eq!(m20.target, "1.20.1");
+    let meta20 = fs::read_to_string(tmp.join("out20/pack.mcmeta")).unwrap();
+    assert!(meta20.contains("\"pack_format\": 15"), "{meta20}");
+
+    // The current 26.x target still moves armour to equipment and blocks the old cow.
+    let m26 = migrate::migrate_pack(&p(&src), Some(p(&tmp.join("out26"))), None).unwrap();
+    assert_eq!(m26.target, data::CURRENT_TARGET_ID);
+    assert!(tmp.join("out26/assets/minecraft/textures/entity/equipment/humanoid/diamond.png").is_file());
+    assert!(m26.incompatible.iter().any(|r| r.contains("cow/cow.png")), "26.x must still refuse the old cow: {:?}", m26.incompatible);
+    let meta26 = fs::read_to_string(tmp.join("out26/pack.mcmeta")).unwrap();
+    assert!(meta26.contains("min_format"), "{meta26}");
+
     let _ = fs::remove_dir_all(&tmp);
 }

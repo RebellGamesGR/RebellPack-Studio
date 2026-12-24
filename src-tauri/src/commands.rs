@@ -93,8 +93,14 @@ pub fn validate_pack(pack_dir: String) -> Result<validate::ValidateResult, Strin
 pub fn migrate_pack(
     source_dir: String,
     output_dir: Option<String>,
+    target: Option<String>,
 ) -> Result<migrate::MigrateResult, String> {
-    migrate::migrate_pack(&source_dir, output_dir)
+    migrate::migrate_pack(&source_dir, output_dir, target)
+}
+
+#[tauri::command]
+pub fn migration_targets() -> Vec<migrate::TargetInfo> {
+    migrate::target_list()
 }
 
 #[tauri::command]

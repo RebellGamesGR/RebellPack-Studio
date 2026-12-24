@@ -2,6 +2,42 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.4.0-beta.1] — 2026-12-24 — BETA
+
+Older migration targets: a legacy 1.12 pack can now be migrated not only to the current 26.x layout
+but also to **Minecraft 1.20.1** or **Minecraft 1.16.5**.
+
+### Data built from real Mojang client jars
+
+- New `scripts/build_target_profiles.py` downloads each target version's official client jar, lists every
+  `assets/minecraft/` file (the manifest migration is checked against), measures all `textures/entity/**`
+  PNGs, and projects the 1.12 → 26.x rename maps onto that version (modern name kept if the jar ships it;
+  the legacy basename used when that version still has it, e.g. 1.16's `block/grass_path.png`; otherwise the
+  entry stays and is reported as unresolved). A target is refused when fewer than 80 % of its rename targets
+  resolve. Result: `src-tauri/data/target_profiles.json` (1.20.1 — 7,590 paths, 481 entity textures,
+  96 % rename coverage; 1.16.5 — 5,509 paths, 400 entity textures, 96 %). Only vanilla data is embedded.
+- Targets: **26.4 (current, default)**, **1.20.1** (pack_format 15), **1.16.5** (pack_format 6).
+
+### Target-aware migration
+
+- `data.rs`: `TargetProfile` (paths, entity texture sizes, rename maps, cross-folder overrides, pack format),
+  `target_profiles()`, `find_target()`; `CURRENT_CROSS` holds the 26.x-only cross-folder moves (armour →
+  equipment textures, spectral arrow, evoker fangs). `migrate.rs` maps against the selected profile: older
+  targets keep armour in `textures/models/armor/` and old folders, use that version's entity texture sizes
+  for the aspect check (the 1.12 cow fits 1.16.5 and is carried over; 26.x still refuses it), and write
+  classic `pack.mcmeta` (`pack_format: 6` / `15`) instead of `min_format` / `max_format`. Default output
+  folder `<name>_1.16.5` / `<name>_1.20.1`; default 26.x output stays `<name>_26.3`. Report has a `target:` line.
+- New command `migration_targets`; `migrate_pack` accepts `target`. Rust test
+  `migrate_to_older_targets_uses_version_layouts_and_pack_format` (13/13) covers 1.16.5, 1.20.1, unknown
+  target rejection and 26.x unchanged.
+
+### UI
+
+- Migrate screen: **Target version** chips (26.4 current · 1.20.1 · 1.16.5) with a one-line explanation of
+  what the older layout does; the confirm dialog names the layout and the output folder. For older targets
+  the 26.x-specific post-migration health check is skipped and the completion dialog reports mapped/unmapped
+  counts plus textures left out for that version's mob models.
+
 ## [4.3.0-beta.2] — 2026-12-24 — BETA
 
 Completes v4.3 "Models and Export": model file management from the list and per-face quick tools in the visual editor.

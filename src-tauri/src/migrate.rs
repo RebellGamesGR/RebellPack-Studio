@@ -5,75 +5,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-use crate::data::{rename_maps, target_paths};
+use crate::data::TargetProfile;
 use crate::fsutil;
 use crate::ziputil;
-
-/// Legacy paths that moved across folders (exact overrides).
-const CROSS: &[(&str, &str)] = &[
-    (
-        "assets/minecraft/textures/entity/projectiles/spectral_arrow.png",
-        "assets/minecraft/textures/item/spectral_arrow.png",
-    ),
-    // NOTE: 1.12 `entity/zombie_pigman.png` is NOT mapped: the modern zombified piglin model
-    // (1.16+) uses a different texture layout, so the old texture cannot fit it.
-    (
-        "assets/minecraft/textures/entity/illager/fangs.png",
-        "assets/minecraft/textures/entity/illager/evoker_fangs.png",
-    ),
-    // NOTE: 1.12 `entity/cow/cow.png`, `pig/pig.png` and `mooshroom.png` are deliberately NOT mapped:
-    // the 1.21.5+ cow/pig/mooshroom models were redesigned with a new 64x64 UV layout, so the old
-    // 2:1 texture renders mangled. `aspect_mismatch` below blocks such mappings generically.
-    // Armour: 1.12 `textures/models/armor/*_layer_1|2` became the 1.21.2+ equipment textures.
-    (
-        "assets/minecraft/textures/models/armor/chainmail_layer_1.png",
-        "assets/minecraft/textures/entity/equipment/humanoid/chainmail.png",
-    ),
-    (
-        "assets/minecraft/textures/models/armor/chainmail_layer_2.png",
-        "assets/minecraft/textures/entity/equipment/humanoid_leggings/chainmail.png",
-    ),
-    (
-        "assets/minecraft/textures/models/armor/diamond_layer_1.png",
-        "assets/minecraft/textures/entity/equipment/humanoid/diamond.png",
-    ),
-    (
-        "assets/minecraft/textures/models/armor/diamond_layer_2.png",
-        "assets/minecraft/textures/entity/equipment/humanoid_leggings/diamond.png",
-    ),
-    (
-        "assets/minecraft/textures/models/armor/gold_layer_1.png",
-        "assets/minecraft/textures/entity/equipment/humanoid/gold.png",
-    ),
-    (
-        "assets/minecraft/textures/models/armor/gold_layer_2.png",
-        "assets/minecraft/textures/entity/equipment/humanoid_leggings/gold.png",
-    ),
-    (
-        "assets/minecraft/textures/models/armor/iron_layer_1.png",
-        "assets/minecraft/textures/entity/equipment/humanoid/iron.png",
-    ),
-    (
-        "assets/minecraft/textures/models/armor/iron_layer_2.png",
-        "assets/minecraft/textures/entity/equipment/humanoid_leggings/iron.png",
-    ),
-    (
-        "assets/minecraft/textures/models/armor/leather_layer_1.png",
-        "assets/minecraft/textures/entity/equipment/humanoid/leather.png",
-    ),
-    (
-        "assets/minecraft/textures/models/armor/leather_layer_2.png",
-        "assets/minecraft/textures/entity/equipment/humanoid_leggings/leather.png",
-    ),
-    (
-        "assets/minecraft/textures/models/armor/leather_layer_1_overlay.png",
-        "assets/minecraft/textures/entity/equipment/humanoid/leather_overlay.png",
-    ),
-    (
-        "assets/minecraft/textures/models/armor/leather_layer_2_overlay.png",
-        "assets/minecraft/textures/entity/equipment/humanoid_leggings/leather_overlay.png",
-    ),
-];
 
 #[derive(Serialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -89,6 +23,9 @@ pub struct MigrateStats {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct MigrateResult {
+    /// Id of the target layout that was written (`26.4`, `1.20.1`, `1.16.5`, …).
+    pub target: String,
+    pub target_label: String,
     pub out_dir: String,
     pub zip_path: String,
     pub report_path: String,
@@ -102,8 +39,8 @@ pub struct MigrateResult {
 /// True when the legacy PNG's aspect ratio differs from the vanilla 26.4 texture it would
 /// replace — the modern model was rebuilt around a different UV layout, so the old texture
 /// would render mangled (e.g. the 1.21.5 cow/pig redesign: modern 64x64 vs legacy 2:1).
-fn aspect_mismatch(src_file: &Path, target: &str) -> bool {
-    let Some([tw, th]) = crate::data::entity_sizes().get(target).copied() else {
+fn aspect_mismatch(src_file: &Path, target: &str, p: &TargetProfile) -> bool {
+    let Some([tw, th]) = p.entity_sizes.get(target).copied() else {
         return false;
     };
     let Ok((sw, sh)) = crate::pngutil::file_dims(src_file) else {
@@ -155,10 +92,11 @@ pub fn dir_reorg(inner: &str) -> String {
 pub fn candidate_paths(
     old_rel: &str,
     base_to_paths: &HashMap<String, Vec<String>>,
+    p: &TargetProfile,
 ) -> BTreeSet<String> {
     let mut cands: BTreeSet<String> = BTreeSet::new();
 
-    for (from, to) in CROSS {
+    for (from, to) in p.cross {
         if *from == old_rel {
             cands.insert((*to).to_string());
             return cands;
@@ -170,7 +108,7 @@ pub fn candidate_paths(
         return cands;
     };
     let reorg = dir_reorg(inner);
-    let maps = rename_maps();
+    let maps = p;
 
     if let Some(name) = reorg.strip_prefix("textures/block/") {
         let (b, e) = split_ext(name);
@@ -199,7 +137,7 @@ pub fn candidate_paths(
             ));
             let prefix = format!("assets/minecraft/textures/entity/{mob}/");
             let stem_l = stem.to_lowercase();
-            for r in target_paths() {
+            for r in &p.paths {
                 if r.starts_with(&prefix) {
                     let base = Path::new(r)
                         .file_name()
@@ -243,9 +181,9 @@ pub fn candidate_paths(
 /// Candidates that come directly from the legacy path itself (folder reorg, rename map,
 /// mob-prefixed entity names) — as opposed to same-file-name matches elsewhere in the target.
 /// When several candidates tie on shared folder depth, these are the semantically right ones.
-pub fn direct_paths(old_rel: &str) -> BTreeSet<String> {
+pub fn direct_paths(old_rel: &str, p: &TargetProfile) -> BTreeSet<String> {
     let mut direct: BTreeSet<String> = BTreeSet::new();
-    for (from, to) in CROSS {
+    for (from, to) in p.cross {
         if *from == old_rel {
             direct.insert((*to).to_string());
             return direct;
@@ -256,7 +194,7 @@ pub fn direct_paths(old_rel: &str) -> BTreeSet<String> {
         return direct;
     };
     let reorg = dir_reorg(inner);
-    let maps = rename_maps();
+    let maps = p;
     if let Some(name) = reorg.strip_prefix("textures/block/") {
         let (b, e) = split_ext(name);
         if let Some(new) = maps.block.get(b) {
@@ -294,12 +232,12 @@ pub fn direct_paths(old_rel: &str) -> BTreeSet<String> {
 /// Such an entry is stale, and the same-file-name sweep in `candidate_paths` must not be
 /// allowed to rescue it somewhere semantically unrelated (1.12 `blocks/tallgrass.png` once
 /// landed in `textures/colormap/grass.png`, turning grass magenta in game).
-fn stale_map_target(rel: &str, tp: &HashSet<String>) -> bool {
+fn stale_map_target(rel: &str, tp: &HashSet<String>, p: &TargetProfile) -> bool {
     let Some(inner) = rel.strip_prefix("assets/minecraft/") else {
         return false;
     };
     let reorg = dir_reorg(inner);
-    let maps = rename_maps();
+    let maps = p;
     for (prefix, map) in [
         ("textures/block/", &maps.block),
         ("textures/item/", &maps.item),
@@ -334,9 +272,23 @@ pub fn should_skip(rel: &str) -> bool {
     false
 }
 
-/// Migrate `source_dir` into `output_dir` (default: sibling `<name>_26.3`), then write the
-/// report, a zip of the output and return the stats.
-pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<MigrateResult, String> {
+/// Migrate `source_dir` into `output_dir` (default: sibling `<name>_<target suffix>`), then write
+/// the report, a zip of the output and return the stats. `target_id` selects the destination
+/// layout: `None` / empty → the current 26.x target; otherwise one of the ids from
+/// `crate::data::target_profiles()` (e.g. `1.20.1`, `1.16.5`).
+pub fn migrate_pack(
+    source_dir: &str,
+    output_dir: Option<String>,
+    target_id: Option<String>,
+) -> Result<MigrateResult, String> {
+    let target = crate::data::find_target(target_id.as_deref()).ok_or_else(|| {
+        let ids: Vec<&str> = crate::data::target_profiles().iter().map(|t| t.id.as_str()).collect();
+        format!(
+            "Unknown migration target “{}”. Available targets: {}",
+            target_id.unwrap_or_default(),
+            ids.join(", ")
+        )
+    })?;
     let src_trim = fsutil::trimmed(source_dir);
     let src = Path::new(&src_trim);
     if !src.is_dir() {
@@ -344,7 +296,7 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
     }
     let out_dir = match output_dir {
         Some(o) if !o.trim().is_empty() => fsutil::trimmed(&o),
-        _ => format!("{src_trim}_26.3"),
+        _ => format!("{src_trim}_{}", target.suffix),
     };
     let out_path = Path::new(&out_dir);
     if out_path == src {
@@ -358,7 +310,7 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
     }
     fs::create_dir_all(out_path).map_err(|e| format!("Cannot create output folder: {e}"))?;
 
-    let tp = target_paths();
+    let tp = &target.paths;
     let mut base_to_paths: HashMap<String, Vec<String>> = HashMap::new();
     for r in tp {
         let base = Path::new(r)
@@ -379,10 +331,10 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
             stats.skipped += 1;
             continue;
         }
-        let cands = candidate_paths(&rel, &base_to_paths);
+        let cands = candidate_paths(&rel, &base_to_paths, target);
         // The pack's root metadata files are always valid destinations (rewritten/copied below).
         // A stale rename-map entry must not be rescued by a same-basename match elsewhere.
-        let stale = stale_map_target(&rel, tp);
+        let stale = stale_map_target(&rel, tp, target);
         let matching: Vec<String> = if stale {
             Vec::new()
         } else {
@@ -397,15 +349,15 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
         // texture out so the game shows the vanilla mob instead of a mangled one.
         // When every semantically direct target is blocked this way, do NOT fall back to an
         // unrelated same-basename texture elsewhere (a rabbit skin must never land on a llama).
-        let direct_set = direct_paths(&rel);
+        let direct_set = direct_paths(&rel, target);
         let compatible: Vec<String> = matching
             .iter()
-            .filter(|c| !aspect_mismatch(&src_file, c))
+            .filter(|c| !aspect_mismatch(&src_file, c, target))
             .cloned()
             .collect();
         let direct_blocked = matching
             .iter()
-            .any(|c| direct_set.contains(c) && aspect_mismatch(&src_file, c));
+            .any(|c| direct_set.contains(c) && aspect_mismatch(&src_file, c, target));
         let direct_ok = compatible.iter().any(|c| direct_set.contains(c));
         let inscope: Vec<String> = if direct_blocked && !direct_ok {
             incompatible.push(rel.clone());
@@ -442,7 +394,7 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
                 // Prefer the candidate sharing the longest matching folder prefix; among ties keep
                 // a candidate that comes directly from the legacy path (not a same-name match),
                 // then fall back to lexicographic order so the result is deterministic.
-                let direct = direct_paths(&rel);
+                let direct = direct_set.clone();
                 let mut best = pool[0].clone();
                 let mut best_score: i64 = -1;
                 let mut direct_best: Option<String> = None;
@@ -491,8 +443,8 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
         stats.copied += 1;
     }
 
-    // pack.mcmeta: keep the original description, retarget the format range.
-    let mut desc = serde_json::Value::String("RebellPack migrated to 26.3".into());
+    // pack.mcmeta: keep the original description, retarget the format.
+    let mut desc = serde_json::Value::String(format!("RebellPack migrated to {}", target.id));
     if let Ok(raw) = fs::read_to_string(src.join("pack.mcmeta")) {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
             if let Some(d) = v.get("pack").and_then(|p| p.get("description")) {
@@ -500,13 +452,21 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
             }
         }
     }
-    let meta = serde_json::json!({
-        "pack": {
-            "description": desc,
-            "min_format": 97,
-            "max_format": 104
-        }
-    });
+    let meta = match target.pack_format {
+        Some(fmt) => serde_json::json!({
+            "pack": {
+                "description": desc,
+                "pack_format": fmt
+            }
+        }),
+        None => serde_json::json!({
+            "pack": {
+                "description": desc,
+                "min_format": 97,
+                "max_format": 104
+            }
+        }),
+    };
     fs::write(
         out_path.join("pack.mcmeta"),
         serde_json::to_string_pretty(&meta).unwrap_or_default(),
@@ -524,6 +484,7 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
         "Migration report: {}\n",
         chrono::Local::now().to_rfc3339()
     ));
+    report.push_str(&format!("target: {} ({})\n", target.id, target.label));
     report.push_str(&format!("source: {}\n", stats.source));
     report.push_str(&format!("copied: {}\n", stats.copied));
     report.push_str(&format!("mapped: {}\n", stats.mapped));
@@ -549,6 +510,8 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
     ziputil::zip_dir(out_path, Path::new(&zip_path), |_, _| true)?;
 
     Ok(MigrateResult {
+        target: target.id.clone(),
+        target_label: target.label.clone(),
         out_dir,
         zip_path,
         report_path,
@@ -556,4 +519,29 @@ pub fn migrate_pack(source_dir: &str, output_dir: Option<String>) -> Result<Migr
         unresolved,
         incompatible,
     })
+}
+
+
+/// One entry of the migration target selector.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct TargetInfo {
+    pub id: String,
+    pub label: String,
+    pub suffix: String,
+    /// Pack format the target writes in `pack.mcmeta`; `None` for the 26.x range target.
+    pub pack_format: Option<u32>,
+}
+
+/// Every migration target the UI may offer (current 26.x first, then older versions).
+pub fn target_list() -> Vec<TargetInfo> {
+    crate::data::target_profiles()
+        .iter()
+        .map(|t| TargetInfo {
+            id: t.id.clone(),
+            label: t.label.clone(),
+            suffix: t.suffix.clone(),
+            pack_format: t.pack_format,
+        })
+        .collect()
 }
