@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, baseName, fmtNumber, pickFolder, type MigrationTarget, type MigrateResult, type RefReport, type ValidateResult } from "../api";
+import { api, baseName, errText, fmtNumber, pickFolder, type CustomTargetInfo, type MigrationTarget, type MigrateResult, type RefReport, type ValidateResult } from "../api";
 import { Icon } from "../components/Icon";
 import { LogPanel } from "../components/LogPanel";
 import { Stepper, defaultSteps } from "../components/Stepper";
@@ -30,6 +30,7 @@ export default function Workflow() {
   const [health, setHealth] = useState<{ refs: RefReport; v: ValidateResult } | null>(null);
   const [targets, setTargets] = useState<MigrationTarget[]>([]);
   const [targetId, setTargetId] = useState("26.4");
+  const [customTarget, setCustomTarget] = useState<{ dir: string; info: CustomTargetInfo } | null>(null);
 
   useEffect(() => {
     api
@@ -43,7 +44,23 @@ export default function Workflow() {
   }, []);
 
   const target = targets.find((t) => t.id === targetId) ?? null;
-  const targetIsCurrent = !target || target.packFormat === null;
+  const isCustom = targetId === "custom" && customTarget !== null;
+  const targetIsCurrent = !isCustom && (!target || target.packFormat === null);
+  const customFmtText = (info: CustomTargetInfo) =>
+    info.packFormat === null ? `format range ${info.minFormat}–${info.maxFormat}` : `pack_format ${info.packFormat}`;
+
+  const chooseCustomTarget = async () => {
+    const dir = await pickFolder("Choose the custom pack whose layout you want to migrate into");
+    if (!dir) return;
+    try {
+      const info = await api.inspectMigrationTarget(dir);
+      setCustomTarget({ dir, info });
+      setTargetId("custom");
+    } catch (e) {
+      setCustomTarget(null);
+      showToast(errText(e), "error");
+    }
+  };
 
   const hasPack = Boolean(packDir) && Boolean(summary?.exists);
   const steps = defaultSteps({ hasPack, validatedClean: validation ? validation.errors === 0 : false, migrateDone: Boolean(lastMigrate) });
@@ -57,10 +74,13 @@ export default function Workflow() {
       src = await pickFolder("Select the old resource pack to migrate");
     }
     if (!src) return;
-    const out = `${src.replace(/[\\/]+$/, "")}_${target?.suffix ?? "26.3"}`;
-    const targetNote = targetIsCurrent
-      ? "the modern 26.x layout"
-      : `the ${target?.label ?? targetId} layout (pack_format ${target?.packFormat}) — renamed to ${targetId} paths, textures that do not fit that version are left out`;
+    const outSuffix = isCustom && customTarget ? customTarget.info.suffix : target?.suffix ?? "26.3";
+    const out = `${src.replace(/[\\/]+$/, "")}_${outSuffix}`;
+    const targetNote = isCustom && customTarget
+      ? `the layout of ${customTarget.info.label} (${customFmtText(customTarget.info)}) — files are renamed onto the paths that pack ships; anything it does not have stays on its legacy path`
+      : targetIsCurrent
+        ? "the modern 26.x layout"
+        : `the ${target?.label ?? targetId} layout (pack_format ${target?.packFormat}) — renamed to ${targetId} paths, textures that do not fit that version are left out`;
     const ok = await confirm({
       title: "Migrate pack",
       message: `Migrate “${baseName(src)}” to ${targetNote}?\n\nOutput folder:\n${out}\n\nA ZIP and a migration report are written next to it.`,
@@ -69,8 +89,8 @@ export default function Workflow() {
     if (!ok) return;
     setHealth(null);
     const res = await run("Migrating pack…", async () => {
-      addLog(`Migrating ${src} → ${out} (target: ${target?.label ?? targetId})`, "cmd");
-      const r = await api.migratePack(src, out, targetIsCurrent ? null : targetId);
+      addLog(`Migrating ${src} → ${out} (target: ${isCustom && customTarget ? customTarget.info.label : target?.label ?? targetId})`, "cmd");
+      const r = await api.migratePack(src, out, isCustom ? null : targetIsCurrent ? null : targetId, isCustom && customTarget ? customTarget.dir : null);
       addLog(
         `source ${r.stats.source} · copied ${r.stats.copied} · mapped ${r.stats.mapped} · unmapped ${r.stats.unmapped} · skipped ${r.stats.skipped} · collisions ${r.stats.collisions}`,
       );
@@ -91,7 +111,7 @@ export default function Workflow() {
         if (job === "migrate") {
           completeJob({
             title: "Migration complete",
-            message: `“${baseName(src)}” was migrated to the ${res.targetLabel} layout as “${baseName(res.outDir)}”. ${res.stats.mapped} file(s) mapped, ${res.stats.unmapped} left on legacy paths${res.incompatible.length ? `, ${res.incompatible.length} texture(s) left out because they do not fit ${res.target}` : ""}. See the report for details.`,
+            message: `“${baseName(src)}” was migrated into the layout of ${res.targetLabel} as “${baseName(res.outDir)}”. ${res.stats.mapped} file(s) mapped, ${res.stats.unmapped} left on legacy paths${res.incompatible.length ? `, ${res.incompatible.length} texture(s) left on legacy paths because the target texture has a different UV layout` : ""}. See the report for details.`,
             actions: [
               { label: "Open the output folder", run: () => void api.openPath(res.outDir).catch(() => undefined) },
               { label: "Validate the pack", run: () => navigate("validate") },
@@ -241,11 +261,28 @@ export default function Workflow() {
                 {t.label}
               </button>
             ))}
+            <button
+              className={`chip ${targetId === "custom" ? "chip-ok" : ""}`}
+              onClick={() => void chooseCustomTarget()}
+              disabled={busy}
+              title="Pick another resource pack folder and migrate into its layout — its file list, pack format and entity texture sizes are read from that pack"
+            >
+              <Icon name="folder" size={13} /> {isCustom && customTarget ? customTarget.info.label : "Another pack folder…"}
+            </button>
           </div>
           <p className="muted small">
-            {targetIsCurrent
-              ? "The current 26.x layout: rename maps, equipment textures, 26.x pack.mcmeta and a post-migration health check."
-              : `Older ${target?.label} layout: files are renamed to that version's paths, armour and other pre-26.x folders stay put, textures that do not fit its mob models are left out, and pack.mcmeta gets pack_format ${target?.packFormat}.`}
+            {isCustom && customTarget ? (
+              <>
+                Custom target {customTarget.info.label}: {fmtNumber(customTarget.info.assets)} asset files and{" "}
+                {fmtNumber(customTarget.info.entityTextures)} entity textures read from that pack; writes{" "}
+                {customFmtText(customTarget.info)}. Your pack&apos;s files are renamed onto the paths that pack ships — anything it
+                does not have stays on its legacy path and is listed in the report. Click the chip to pick a different folder.
+              </>
+            ) : targetIsCurrent ? (
+              "The current 26.x layout: rename maps, equipment textures, 26.x pack.mcmeta and a post-migration health check."
+            ) : (
+              `Older ${target?.label} layout: files are renamed to that version's paths, armour and other pre-26.x folders stay put, textures that do not fit its mob models are left out, and pack.mcmeta gets pack_format ${target?.packFormat}.`
+            )}
           </p>
         </div>
         <Stepper steps={steps} onStep={() => undefined} compact />

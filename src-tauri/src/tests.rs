@@ -898,8 +898,115 @@ fn migrate_to_older_targets_uses_version_layouts_and_pack_format() {
     assert_eq!(m26.target, data::CURRENT_TARGET_ID);
     assert!(tmp.join("out26/assets/minecraft/textures/entity/equipment/humanoid/diamond.png").is_file());
     assert!(m26.incompatible.iter().any(|r| r.contains("cow/cow.png")), "26.x must still refuse the old cow: {:?}", m26.incompatible);
+    // Parity with the Python studio: a blocked texture stays on its legacy path and is never
+    // mapped to the redesigned mob's new texture names.
+    assert!(tmp.join("out26/assets/minecraft/textures/entity/cow/cow.png").is_file(), "blocked cow stays on its legacy path");
     let meta26 = fs::read_to_string(tmp.join("out26/pack.mcmeta")).unwrap();
     assert!(meta26.contains("min_format"), "{meta26}");
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+
+#[test]
+fn migrate_into_custom_pack_target_layout() {
+    let tmp = scratch("custom_target");
+    // Legacy 1.12 source pack
+    let src = tmp.join("legacy");
+    for d in [
+        "assets/minecraft/textures/blocks",
+        "assets/minecraft/textures/items",
+        "assets/minecraft/textures/models/armor",
+        "assets/minecraft/textures/entity/cow",
+    ] {
+        fs::create_dir_all(src.join(d)).unwrap();
+    }
+    write_solid_png(&src.join("assets/minecraft/textures/blocks/stone.png"), 16, 16, [1, 2, 3, 255]);
+    write_solid_png(&src.join("assets/minecraft/textures/blocks/planks_oak.png"), 16, 16, [1, 2, 3, 255]);
+    write_solid_png(&src.join("assets/minecraft/textures/items/apple_golden.png"), 16, 16, [1, 2, 3, 255]);
+    write_solid_png(&src.join("assets/minecraft/textures/models/armor/diamond_layer_1.png"), 64, 32, [1, 2, 3, 255]);
+    write_solid_png(&src.join("assets/minecraft/textures/entity/cow/cow.png"), 64, 32, [1, 2, 3, 255]);
+    fs::write(src.join("pack.mcmeta"), r#"{"pack": {"pack_format": 3, "description": "my legacy pack"}}"#).unwrap();
+
+    // Custom target #1: an older-layout custom pack (pack_format 15, armour on the old path).
+    let base = tmp.join("mybase");
+    for d in [
+        "assets/minecraft/textures/block",
+        "assets/minecraft/textures/item",
+        "assets/minecraft/textures/models/armor",
+        "assets/minecraft/textures/entity/cow",
+        "assets/minecraft/textures/entity/zombie",
+    ] {
+        fs::create_dir_all(base.join(d)).unwrap();
+    }
+    write_solid_png(&base.join("assets/minecraft/textures/block/stone.png"), 16, 16, [9, 9, 9, 255]);
+    write_solid_png(&base.join("assets/minecraft/textures/block/oak_planks.png"), 16, 16, [9, 9, 9, 255]);
+    write_solid_png(&base.join("assets/minecraft/textures/block/base_only.png"), 16, 16, [9, 9, 9, 255]);
+    write_solid_png(&base.join("assets/minecraft/textures/item/golden_apple.png"), 16, 16, [9, 9, 9, 255]);
+    write_solid_png(&base.join("assets/minecraft/textures/models/armor/diamond_layer_1.png"), 64, 32, [9, 9, 9, 255]);
+    write_solid_png(&base.join("assets/minecraft/textures/entity/cow/cow.png"), 64, 32, [9, 9, 9, 255]);
+    write_solid_png(&base.join("assets/minecraft/textures/entity/zombie/zombie.png"), 64, 64, [9, 9, 9, 255]);
+    fs::write(base.join("pack.mcmeta"), r#"{"pack": {"pack_format": 15, "description": "custom base"}}"#).unwrap();
+
+    let info = migrate::inspect_custom_target(&p(&base)).unwrap();
+    assert!(info.label.contains("mybase"), "{}", info.label);
+    assert_eq!(info.suffix, "mybase");
+    assert_eq!(info.pack_format, Some(15));
+    assert_eq!(info.assets, 7, "all assets/minecraft files counted");
+    assert_eq!(info.entity_textures, 2, "only textures/entity/** PNGs measured");
+
+    // Default output folder: <source>_<target folder name>
+    let mig = migrate::migrate_pack_full(&p(&src), None, None, Some(p(&base))).unwrap();
+    assert_eq!(mig.target, "custom");
+    assert!(mig.target_label.contains("mybase"), "{}", mig.target_label);
+    assert!(mig.out_dir.ends_with("legacy_mybase"), "{}", mig.out_dir);
+    let out = tmp.join("legacy_mybase");
+    assert!(out.join("assets/minecraft/textures/block/stone.png").is_file());
+    assert!(out.join("assets/minecraft/textures/block/oak_planks.png").is_file(), "rename map projected onto the target's own files");
+    assert!(out.join("assets/minecraft/textures/item/golden_apple.png").is_file());
+    assert!(out.join("assets/minecraft/textures/models/armor/diamond_layer_1.png").is_file(), "armour stays: target has no equipment folder");
+    assert!(!out.join("assets/minecraft/textures/entity/equipment").exists());
+    assert!(out.join("assets/minecraft/textures/entity/cow/cow.png").is_file(), "cow 64x32 matches the custom target's cow");
+    let meta = fs::read_to_string(out.join("pack.mcmeta")).unwrap();
+    assert!(meta.contains("\"pack_format\": 15"), "target pack format copied: {meta}");
+    assert!(!meta.contains("min_format"), "{meta}");
+    assert!(meta.contains("my legacy pack"), "source description kept: {meta}");
+    let report = fs::read_to_string(&mig.report_path).unwrap();
+    assert!(report.contains("target: custom (") && report.contains("mybase"), "{report}");
+
+    // Custom target #2: a modern 26-style custom pack (range format, equipment textures, 64x64 cow).
+    let modern = tmp.join("modbase");
+    for d in [
+        "assets/minecraft/textures/block",
+        "assets/minecraft/textures/item",
+        "assets/minecraft/textures/entity/equipment/humanoid",
+        "assets/minecraft/textures/entity/cow",
+    ] {
+        fs::create_dir_all(modern.join(d)).unwrap();
+    }
+    write_solid_png(&modern.join("assets/minecraft/textures/block/stone.png"), 16, 16, [9, 9, 9, 255]);
+    write_solid_png(&modern.join("assets/minecraft/textures/item/golden_apple.png"), 16, 16, [9, 9, 9, 255]);
+    write_solid_png(&modern.join("assets/minecraft/textures/entity/equipment/humanoid/diamond.png"), 64, 32, [9, 9, 9, 255]);
+    write_solid_png(&modern.join("assets/minecraft/textures/entity/cow/cow.png"), 64, 64, [9, 9, 9, 255]);
+    fs::write(modern.join("pack.mcmeta"), r#"{"pack": {"min_format": 97, "max_format": 104}}"#).unwrap();
+    let info2 = migrate::inspect_custom_target(&p(&modern)).unwrap();
+    assert_eq!(info2.pack_format, None);
+    assert_eq!((info2.min_format, info2.max_format), (97, 104));
+    let out2 = tmp.join("to_modbase");
+    let mig2 = migrate::migrate_pack_full(&p(&src), Some(p(&out2)), None, Some(p(&modern))).unwrap();
+    assert!(out2.join("assets/minecraft/textures/entity/equipment/humanoid/diamond.png").is_file(), "armour cross-move applied because target ships the equipment path");
+    assert!(mig2.incompatible.iter().any(|r| r.contains("cow/cow.png")), "64x32 cow blocked against a 64x64 target cow: {:?}", mig2.incompatible);
+    assert!(out2.join("assets/minecraft/textures/entity/cow/cow.png").is_file(), "blocked cow stays on its legacy path (never mapped to a new name)");
+    let meta2 = fs::read_to_string(out2.join("pack.mcmeta")).unwrap();
+    assert!(meta2.contains("\"min_format\": 97") && meta2.contains("\"max_format\": 104"), "{meta2}");
+
+    // Invalid folders are rejected with a clear message.
+    let not_a_pack = tmp.join("empty");
+    fs::create_dir_all(&not_a_pack).unwrap();
+    let err = migrate::inspect_custom_target(&p(&not_a_pack)).unwrap_err();
+    assert!(err.contains("no assets/minecraft"), "{err}");
+    let err2 = migrate::inspect_custom_target(&p(&tmp.join("does_not_exist"))).unwrap_err();
+    assert!(err2.contains("does not exist"), "{err2}");
 
     let _ = fs::remove_dir_all(&tmp);
 }

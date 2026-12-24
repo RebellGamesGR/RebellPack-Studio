@@ -91,16 +91,19 @@ pub struct TargetProfile {
     pub label: String,
     /// Suffix appended to the source folder name for the default output folder.
     pub suffix: String,
-    /// `None` for the current 26.x target (writes `min_format` / `max_format`); `Some(n)` for
-    /// older versions (writes the classic `pack_format: n`).
+    /// `None` writes a `min_format` / `max_format` range (values in `min_format` / `max_format`);
+    /// `Some(n)` writes the classic `pack_format: n`.
     pub pack_format: Option<u32>,
+    pub min_format: u32,
+    pub max_format: u32,
     pub paths: HashSet<String>,
     pub entity_sizes: HashMap<String, [u32; 2]>,
     pub block: HashMap<String, String>,
     pub item: HashMap<String, String>,
     pub entity: HashMap<String, String>,
-    /// Cross-folder overrides (legacy path -> target path). Empty for older targets.
-    pub cross: &'static [(&'static str, &'static str)],
+    /// Cross-folder overrides (legacy path -> target path). Empty for older vanilla targets;
+    /// a custom target keeps only the pairs whose destination exists in that pack.
+    pub cross: Vec<(String, String)>,
 }
 
 /// Cross-folder moves that only exist in the current 26.x layout (armour layers became equipment
@@ -188,12 +191,14 @@ pub fn target_profiles() -> &'static [TargetProfile] {
             label: "Minecraft 26.4 (current)".to_string(),
             suffix: CURRENT_TARGET_SUFFIX.to_string(),
             pack_format: None,
+            min_format: 97,
+            max_format: 104,
             paths: target_paths().clone(),
             entity_sizes: entity_sizes().clone(),
             block: cur.block.clone(),
             item: cur.item.clone(),
             entity: cur.entity.clone(),
-            cross: CURRENT_CROSS,
+            cross: CURRENT_CROSS.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
         });
         let mut raw: Vec<RawProfile> = serde_json::from_str(TARGET_PROFILES_JSON).unwrap_or_default();
         // Newest target first: compare numeric components ("1.20.1" > "1.16.5").
@@ -207,12 +212,14 @@ pub fn target_profiles() -> &'static [TargetProfile] {
                 id: r.id,
                 label: r.label,
                 pack_format: Some(r.pack_format),
+                min_format: 97,
+                max_format: 104,
                 paths: r.paths.into_iter().map(|x| format!("assets/minecraft/{x}")).collect(),
                 entity_sizes: r.entity_sizes,
                 block: r.renames.block,
                 item: r.renames.item,
                 entity: r.renames.entity,
-                cross: &[],
+                cross: Vec::new(),
             });
         }
         out

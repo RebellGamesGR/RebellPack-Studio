@@ -2,6 +2,36 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.6.0-beta.1] — 2026-12-24 — BETA
+
+Custom pack targets: migrate a legacy pack into the layout of **another resource pack folder**.
+
+### Migrate into another custom pack ("Another pack folder…")
+
+- The Migrate screen's **Target version** chips gained an **Another pack folder…** chip. Pick any resource pack
+  folder and the studio reads it into a one-off target profile:
+  - its `assets/minecraft/**` file list becomes the migration manifest (destinations must exist in that pack);
+  - its `pack.mcmeta` format is copied — classic `pack_format: n` or the `min_format` / `max_format` range;
+  - its `textures/entity/**` PNG dimensions drive the UV aspect check;
+  - the 1.12 → modern rename maps are projected onto the files that pack ships (modern name when present, legacy
+    basename when that is what the pack has, otherwise unresolved);
+  - the 26.x cross-folder moves (armour → equipment textures, etc.) apply only when the target pack actually ships
+    the destination (e.g. a custom pack with `entity/equipment/humanoid/` gets the armour, a pre-1.21 style custom
+    pack keeps `textures/models/armor/`).
+- Default output folder `<source>_<target folder name>`; the confirm dialog and hint name the pack, its asset count,
+  entity-texture count and format; the result opens like any migration and the report starts with
+  `target: custom (Custom pack “<name>”)`. The 26.x health check is skipped for custom targets (a custom pack holds
+  files the 26.4 manifest does not know), with mapped / unresolved / UV-mismatch counts shown instead.
+- Backend: `migrate.rs::custom_target_profile`, `inspect_custom_target` (`CustomTargetInfo {label, suffix, packFormat,
+  minFormat, maxFormat, assets, entityTextures}`), `migrate_pack_full(source, output, target, custom_dir)`;
+  `migrate_pack` command takes `target_pack_dir`; new command `inspect_migration_target`. `TargetProfile` now carries
+  owned `cross` pairs and `min_format` / `max_format`.
+- Rust test `migrate_into_custom_pack_target_layout` (14/14) covers a `pack_format 15` custom target (armour stays,
+  projected rename maps, pack format + description copied, default folder suffix), a modern range-format custom target
+  (armour cross-move applied, 64×32 cow flagged against the 64×64 target, `min_format`/`max_format` written) and the
+  error messages for a folder without `assets/minecraft`. Confirms Python parity on blocked textures: they stay on
+  their legacy path, never mapped to a redesigned mob's new names.
+
 ## [4.5.0-beta.1] — 2026-12-24 — BETA
 
 Editor utilities deferred from the v4 roadmap, plus two more migration targets.

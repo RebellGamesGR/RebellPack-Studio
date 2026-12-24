@@ -96,9 +96,9 @@ pub fn candidate_paths(
 ) -> BTreeSet<String> {
     let mut cands: BTreeSet<String> = BTreeSet::new();
 
-    for (from, to) in p.cross {
-        if *from == old_rel {
-            cands.insert((*to).to_string());
+    for (from, to) in &p.cross {
+        if from == old_rel {
+            cands.insert(to.clone());
             return cands;
         }
     }
@@ -183,9 +183,9 @@ pub fn candidate_paths(
 /// When several candidates tie on shared folder depth, these are the semantically right ones.
 pub fn direct_paths(old_rel: &str, p: &TargetProfile) -> BTreeSet<String> {
     let mut direct: BTreeSet<String> = BTreeSet::new();
-    for (from, to) in p.cross {
-        if *from == old_rel {
-            direct.insert((*to).to_string());
+    for (from, to) in &p.cross {
+        if from == old_rel {
+            direct.insert(to.clone());
             return direct;
         }
     }
@@ -281,14 +281,33 @@ pub fn migrate_pack(
     output_dir: Option<String>,
     target_id: Option<String>,
 ) -> Result<MigrateResult, String> {
-    let target = crate::data::find_target(target_id.as_deref()).ok_or_else(|| {
-        let ids: Vec<&str> = crate::data::target_profiles().iter().map(|t| t.id.as_str()).collect();
-        format!(
-            "Unknown migration target “{}”. Available targets: {}",
-            target_id.unwrap_or_default(),
-            ids.join(", ")
-        )
-    })?;
+    migrate_pack_full(source_dir, output_dir, target_id, None)
+}
+
+/// Like `migrate_pack`, but when `custom_dir` names a resource-pack folder the migration targets
+/// **that pack's own layout**: its `assets/minecraft` file list (the manifest), its `pack.mcmeta`
+/// format, its entity texture dimensions (for the UV aspect check) and the 1.12 rename maps
+/// projected onto the files it ships.
+pub fn migrate_pack_full(
+    source_dir: &str,
+    output_dir: Option<String>,
+    target_id: Option<String>,
+    custom_dir: Option<String>,
+) -> Result<MigrateResult, String> {
+    let custom_owned: Option<TargetProfile>;
+    let target: &TargetProfile = if let Some(dir) = custom_dir.as_deref().filter(|s| !s.trim().is_empty()) {
+        custom_owned = Some(custom_target_profile(dir)?);
+        custom_owned.as_ref().unwrap()
+    } else {
+        crate::data::find_target(target_id.as_deref()).ok_or_else(|| {
+            let ids: Vec<&str> = crate::data::target_profiles().iter().map(|t| t.id.as_str()).collect();
+            format!(
+                "Unknown migration target “{}”. Available targets: {}",
+                target_id.unwrap_or_default(),
+                ids.join(", ")
+            )
+        })?
+    };
     let src_trim = fsutil::trimmed(source_dir);
     let src = Path::new(&src_trim);
     if !src.is_dir() {
@@ -368,7 +387,6 @@ pub fn migrate_pack(
             }
             compatible
         };
-
         let chosen: String;
         if !inscope.is_empty() {
             let ext = Path::new(&rel)
@@ -462,8 +480,8 @@ pub fn migrate_pack(
         None => serde_json::json!({
             "pack": {
                 "description": desc,
-                "min_format": 97,
-                "max_format": 104
+                "min_format": target.min_format,
+                "max_format": target.max_format
             }
         }),
     };
@@ -544,4 +562,151 @@ pub fn target_list() -> Vec<TargetInfo> {
             pack_format: t.pack_format,
         })
         .collect()
+}
+
+
+// ---------------------------------------------------------------------------
+// Custom target: migrate into the layout of another resource pack folder
+// ---------------------------------------------------------------------------
+
+/// Summary of a custom target folder, read back by the UI before migrating.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomTargetInfo {
+    /// Display name, e.g. `Custom pack “RebellPack-base”`.
+    pub label: String,
+    /// Folder name part used for the default output folder.
+    pub suffix: String,
+    /// `Some(n)` when the pack's pack.mcmeta uses `pack_format: n`; `None` for a
+    /// `min_format` / `max_format` range.
+    pub pack_format: Option<u32>,
+    pub min_format: u32,
+    pub max_format: u32,
+    /// Number of `assets/minecraft/**` files in that pack (the manifest migration checks against).
+    pub assets: usize,
+    /// Number of `textures/entity/**` PNGs whose dimensions were read.
+    pub entity_textures: usize,
+}
+
+/// Safe folder-name fragment from a target folder name (letters, digits, `-`, `_`).
+fn target_suffix(name: &str) -> String {
+    let s: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect();
+    let s = s.trim_matches('_').to_string();
+    if s.is_empty() { "custom".to_string() } else { s }
+}
+
+/// Read the format numbers from a target pack's `pack.mcmeta`.
+/// Returns `(pack_format, min, max, label_note)`.
+fn read_pack_format(root: &Path) -> (Option<u32>, u32, u32) {
+    let Ok(raw) = fs::read_to_string(root.join("pack.mcmeta")) else {
+        return (None, 97, 104);
+    };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return (None, 97, 104);
+    };
+    let Some(pack) = v.get("pack") else {
+        return (None, 97, 104);
+    };
+    if let Some(n) = pack.get("pack_format").and_then(|x| x.as_u64()) {
+        return (Some(n as u32), 97, 104);
+    }
+    let min = pack.get("min_format").and_then(|x| x.as_u64()).unwrap_or(97) as u32;
+    let max = pack.get("max_format").and_then(|x| x.as_u64()).unwrap_or(104) as u32;
+    (None, min, max)
+}
+
+/// Project a 1.12 -> 26.x rename map onto the files a target pack actually ships:
+/// keep the modern name when the pack has it, map to the legacy basename when the pack still
+/// ships that, otherwise keep the modern name (it then counts as stale/unresolved).
+fn project_map(base: &HashMap<String, String>, prefix: &str, paths: &HashSet<String>) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    for (old, modern) in base {
+        let dst = if paths.contains(&format!("{prefix}{modern}.png")) {
+            modern.clone()
+        } else if paths.contains(&format!("{prefix}{old}.png")) {
+            old.clone()
+        } else {
+            modern.clone()
+        };
+        out.insert(old.clone(), dst);
+    }
+    out
+}
+
+/// Build an in-memory migration target profile from another resource pack folder.
+pub fn custom_target_profile(dir: &str) -> Result<TargetProfile, String> {
+    let trimmed = fsutil::trimmed(dir);
+    let root = Path::new(&trimmed);
+    if !root.is_dir() {
+        return Err(format!("Target pack folder does not exist: {trimmed}"));
+    }
+    let assets_dir = root.join("assets").join("minecraft");
+    if !assets_dir.is_dir() {
+        return Err(format!(
+            "That folder has no assets/minecraft — choose the folder of the resource pack you want to migrate into: {trimmed}"
+        ));
+    }
+    let mut paths: HashSet<String> = HashSet::new();
+    let mut entity_sizes: HashMap<String, [u32; 2]> = HashMap::new();
+    for file in fsutil::walk_files(&assets_dir) {
+        let rel = fsutil::rel_forward(&assets_dir, &file);
+        let full = format!("assets/minecraft/{rel}");
+        if full.starts_with("assets/minecraft/textures/entity/") && full.ends_with(".png") {
+            if let Ok((w, h)) = crate::pngutil::file_dims(&file) {
+                entity_sizes.insert(full.clone(), [w, h]);
+            }
+        }
+        paths.insert(full);
+    }
+    if paths.is_empty() {
+        return Err(format!("No asset files found under assets/minecraft in: {trimmed}"));
+    }
+    let base = crate::data::rename_maps();
+    let block = project_map(&base.block, "assets/minecraft/textures/block/", &paths);
+    let item = project_map(&base.item, "assets/minecraft/textures/item/", &paths);
+    let entity = project_map(&base.entity, "assets/minecraft/textures/entity/", &paths);
+    let (pack_format, min_format, max_format) = read_pack_format(root);
+    // Only keep the 26.x cross-folder moves whose destination this pack actually ships
+    // (e.g. armour → equipment only when the target has entity/equipment/humanoid/…).
+    let cross: Vec<(String, String)> = crate::data::CURRENT_CROSS
+        .iter()
+        .filter(|(_, to)| paths.contains(*to))
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
+    let name = root
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "custom".to_string());
+    Ok(TargetProfile {
+        id: "custom".to_string(),
+        label: format!("Custom pack “{name}”"),
+        suffix: target_suffix(&name),
+        pack_format,
+        min_format,
+        max_format,
+        paths,
+        entity_sizes,
+        block,
+        item,
+        entity,
+        cross,
+    })
+}
+
+/// Inspect a custom target folder for the Migrate screen (validates it and reports what was read).
+pub fn inspect_custom_target(dir: &str) -> Result<CustomTargetInfo, String> {
+    let p = custom_target_profile(dir)?;
+    Ok(CustomTargetInfo {
+        label: p.label.clone(),
+        suffix: p.suffix.clone(),
+        pack_format: p.pack_format,
+        min_format: p.min_format,
+        max_format: p.max_format,
+        assets: p.paths.len(),
+        entity_textures: p.entity_sizes.len(),
+    })
 }

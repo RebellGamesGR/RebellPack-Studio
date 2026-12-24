@@ -94,13 +94,20 @@ pub fn migrate_pack(
     source_dir: String,
     output_dir: Option<String>,
     target: Option<String>,
+    target_pack_dir: Option<String>,
 ) -> Result<migrate::MigrateResult, String> {
-    migrate::migrate_pack(&source_dir, output_dir, target)
+    migrate::migrate_pack_full(&source_dir, output_dir, target, target_pack_dir)
 }
 
 #[tauri::command]
 pub fn migration_targets() -> Vec<migrate::TargetInfo> {
     migrate::target_list()
+}
+
+/// Inspect the pack folder chosen as a custom migration target (layout manifest + pack format).
+#[tauri::command]
+pub fn inspect_migration_target(pack_dir: String) -> Result<migrate::CustomTargetInfo, String> {
+    migrate::inspect_custom_target(&pack_dir)
 }
 
 #[tauri::command]

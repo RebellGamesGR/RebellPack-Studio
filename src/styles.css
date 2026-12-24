@@ -3278,3 +3278,6 @@ button:disabled {
 /* v4.4 — migration target chooser */
 .target-row { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-top: 1px solid var(--border); }
 .target-row .chip-row { flex-wrap: wrap; }
+
+/* v4.6 — target chips with an icon (Another pack folder…) */
+.target-row .chip { display: inline-flex; align-items: center; gap: 5px; }

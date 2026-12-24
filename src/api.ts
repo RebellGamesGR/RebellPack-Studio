@@ -86,6 +86,21 @@ export type MigrationTarget = {
   packFormat: number | null;
 };
 
+/** Summary of a folder chosen as a custom migration target (another resource pack's layout). */
+export type CustomTargetInfo = {
+  label: string;
+  /** Folder-name part used for the default output folder (<source>_<suffix>). */
+  suffix: string;
+  /** pack_format copied from that pack's pack.mcmeta; null for a min_format/max_format range. */
+  packFormat: number | null;
+  minFormat: number;
+  maxFormat: number;
+  /** assets/minecraft files in that pack — the manifest migration checks against. */
+  assets: number;
+  /** textures/entity PNGs whose dimensions were read for the UV aspect check. */
+  entityTextures: number;
+};
+
 export type MigrateResult = {
   /** Target layout that was written (`26.4`, `1.20.1`, `1.16.5`, …). */
   target: string;
@@ -222,9 +237,15 @@ export const api = {
 
   analyzePack: (packDir: string) => invoke<PackSummary>("analyze_pack", { packDir }),
   validatePack: (packDir: string) => invoke<ValidateResult>("validate_pack", { packDir }),
-  migratePack: (sourceDir: string, outputDir?: string | null, target?: string | null) =>
-    invoke<MigrateResult>("migrate_pack", { sourceDir, outputDir: outputDir ?? null, target: target ?? null }),
+  migratePack: (sourceDir: string, outputDir?: string | null, target?: string | null, targetPackDir?: string | null) =>
+    invoke<MigrateResult>("migrate_pack", {
+      sourceDir,
+      outputDir: outputDir ?? null,
+      target: target ?? null,
+      targetPackDir: targetPackDir ?? null,
+    }),
   migrationTargets: () => invoke<MigrationTarget[]>("migration_targets"),
+  inspectMigrationTarget: (packDir: string) => invoke<CustomTargetInfo>("inspect_migration_target", { packDir }),
   exportPack: (packDir: string) => invoke<ExportResult>("export_pack", { packDir }),
   repairPack: (packDir: string) => invoke<RepairResult>("repair_pack", { packDir }),
   diffPacks: (oldDir: string, newDir: string) => invoke<DiffResult>("diff_packs", { oldDir, newDir }),
