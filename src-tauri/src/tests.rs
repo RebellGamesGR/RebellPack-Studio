@@ -953,7 +953,11 @@ fn migrate_into_custom_pack_target_layout() {
     write_solid_png(&base.join("assets/minecraft/textures/models/armor/diamond_layer_1.png"), 64, 32, [9, 9, 9, 255]);
     write_solid_png(&base.join("assets/minecraft/textures/entity/cow/cow.png"), 64, 32, [9, 9, 9, 255]);
     write_solid_png(&base.join("assets/minecraft/textures/entity/zombie/zombie.png"), 64, 64, [9, 9, 9, 255]);
-    fs::write(base.join("pack.mcmeta"), r#"{"pack": {"pack_format": 15, "description": "custom base"}}"#).unwrap();
+    fs::write(
+        base.join("pack.mcmeta"),
+        r#"{"pack": {"pack_format": 15, "description": "custom base"}, "overlays": {"entries": []}}"#,
+    )
+    .unwrap();
 
     let info = migrate::inspect_custom_target(&p(&base)).unwrap();
     assert!(info.label.contains("mybase"), "{}", info.label);
@@ -967,19 +971,32 @@ fn migrate_into_custom_pack_target_layout() {
     assert_eq!(mig.target, "custom");
     assert!(mig.target_label.contains("mybase"), "{}", mig.target_label);
     assert!(mig.out_dir.ends_with("legacy_mybase"), "{}", mig.out_dir);
+    // Merge: the output starts as a full copy of the base pack (7 assets + pack.mcmeta).
+    assert_eq!(mig.stats.base_files, 8, "base pack files carried over: {:?}", mig.stats);
     let out = tmp.join("legacy_mybase");
     assert!(out.join("assets/minecraft/textures/block/stone.png").is_file());
+    assert_eq!(
+        fs::read(out.join("assets/minecraft/textures/block/stone.png")).unwrap(),
+        fs::read(src.join("assets/minecraft/textures/blocks/stone.png")).unwrap(),
+        "migrated source texture replaces the base pack's file at the same path"
+    );
     assert!(out.join("assets/minecraft/textures/block/oak_planks.png").is_file(), "rename map projected onto the target's own files");
     assert!(out.join("assets/minecraft/textures/item/golden_apple.png").is_file());
     assert!(out.join("assets/minecraft/textures/models/armor/diamond_layer_1.png").is_file(), "armour stays: target has no equipment folder");
     assert!(!out.join("assets/minecraft/textures/entity/equipment").exists());
     assert!(out.join("assets/minecraft/textures/entity/cow/cow.png").is_file(), "cow 64x32 matches the custom target's cow");
+    // Files only the base pack ships stay in the merged output.
+    assert!(out.join("assets/minecraft/textures/block/base_only.png").is_file(), "base-only texture kept");
+    assert!(out.join("assets/minecraft/textures/entity/zombie/zombie.png").is_file(), "base-only entity texture kept");
     let meta = fs::read_to_string(out.join("pack.mcmeta")).unwrap();
     assert!(meta.contains("\"pack_format\": 15"), "target pack format copied: {meta}");
     assert!(!meta.contains("min_format"), "{meta}");
     assert!(meta.contains("my legacy pack"), "source description kept: {meta}");
+    assert!(meta.contains("overlays"), "other base pack.mcmeta keys preserved: {meta}");
     let report = fs::read_to_string(&mig.report_path).unwrap();
     assert!(report.contains("target: custom (") && report.contains("mybase"), "{report}");
+    assert!(report.contains("mode: merge into base pack"), "{report}");
+    assert!(report.contains("base files (from custom target): 8"), "{report}");
 
     // Custom target #2: a modern 26-style custom pack (range format, equipment textures, 64x64 cow).
     let modern = tmp.join("modbase");
@@ -1003,7 +1020,12 @@ fn migrate_into_custom_pack_target_layout() {
     let mig2 = migrate::migrate_pack_full(&p(&src), Some(p(&out2)), None, Some(p(&modern))).unwrap();
     assert!(out2.join("assets/minecraft/textures/entity/equipment/humanoid/diamond.png").is_file(), "armour cross-move applied because target ships the equipment path");
     assert!(mig2.incompatible.iter().any(|r| r.contains("cow/cow.png")), "64x32 cow blocked against a 64x64 target cow: {:?}", mig2.incompatible);
-    assert!(out2.join("assets/minecraft/textures/entity/cow/cow.png").is_file(), "blocked cow stays on its legacy path (never mapped to a new name)");
+    assert_eq!(
+        fs::read(out2.join("assets/minecraft/textures/entity/cow/cow.png")).unwrap(),
+        fs::read(modern.join("assets/minecraft/textures/entity/cow/cow.png")).unwrap(),
+        "merge: a UV-incompatible source texture leaves the base pack's texture in place"
+    );
+    assert!(mig2.stats.base_files > 0, "modern base files copied too");
     let meta2 = fs::read_to_string(out2.join("pack.mcmeta")).unwrap();
     assert!(meta2.contains("\"min_format\": 97") && meta2.contains("\"max_format\": 104"), "{meta2}");
 

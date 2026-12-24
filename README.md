@@ -110,7 +110,7 @@ settings are untouched, and the automatic check can be switched off in About.
 
 ## What it does
 
-- **Migrate** an old 1.12-era resource pack to the 26.x layout — or to **Minecraft 1.20.1**, **1.19.4**, **1.18.2**, **1.16.5**, or into the layout of **another custom pack folder** (**Another pack folder…** on the Migrate screen: its file list, pack format and entity texture sizes are read from that pack and used as the target). Folder reorganisations (`textures/blocks` → `textures/block`,
+- **Migrate** an old 1.12-era resource pack to the 26.x layout — or to **Minecraft 1.20.1**, **1.19.4**, **1.18.2**, **1.16.5**, or **merged into another custom pack folder** (**Another pack folder…** on the Migrate screen): the output starts as a full copy of that pack (all its files) and your pack's textures and models are layered on top — where both have the same path yours replaces the base pack's file; everything your pack does not provide (other textures, models, blockstates, sounds, item definitions …) comes from the base pack. The base pack's file list, pack format and entity texture sizes are read from that folder. Folder reorganisations (`textures/blocks` → `textures/block`,
   `textures/effect` → `textures/mob_effect`, …), block/item/entity rename maps, cross-folder moves, mob-prefixed entity
   textures, a deterministic fallback for ambiguous files, an unresolved-file report, and a clean ZIP of the result.
 - **Validate** a pack: `pack.mcmeta`, full decode of every PNG, JSON / `.mcmeta` parsing, uppercase or spaced paths,
@@ -202,7 +202,7 @@ panorama sides — those are rebuilt by the game or by the repair step).
 | **Workflow** | Guided one-window actions: migrate, validate, auto-fix, export, with console output and migration stats |
 | **All Tools** | Launch pad with every workspace grouped by stage |
 | **Older targets** *(v4.4–v4.5)* | Migrate a legacy 1.12 pack to the current **26.x** layout or to **1.20.1** (15) / **1.19.4** (13) / **1.18.2** (8) / **1.16.5** (6) — target-specific rename maps, path manifests and entity texture sizes built from each version's official client jar; writes that version's `pack_format` and keeps pre-26.x folders (armour layers, old paths) in place |
-| **Custom pack target** *(v4.6)* | **Another pack folder…** on the Migrate screen: pick any resource pack folder and migrate into its layout — its `assets/minecraft` file list is the manifest, its `pack.mcmeta` format (`pack_format` or the `min_format`/`max_format` range) is copied, its entity texture sizes drive the UV check, and the rename maps are projected onto the files it actually ships; output defaults to `<pack>_<target folder name>` |
+| **Custom pack target — merge into a base pack** *(v4.6–v4.7)* | **Another pack folder…** on the Migrate screen: pick any resource pack folder and the migration produces a **merge** — the output starts as a full copy of that base pack (every file it ships), then your pack's files are renamed onto the base pack's paths and layered on top (same path → yours wins; UV-incompatible textures leave the base pack's texture in place). Its `assets/minecraft` file list is the manifest, its `pack.mcmeta` (format, overlays, other keys) is kept with your description, its entity texture sizes drive the UV check, and the rename maps are projected onto the files it actually ships. Output defaults to `<pack>_<base folder name>`; the report records `mode: merge into base pack` and the base file count |
 | **Workflow** | Guided one-window actions inside the Migrate job (target version chips → migration → 26.x health check → validate → export) |
 | **Validator** | Full pack health checks with filterable issues (All / Errors / Warnings / Passed) |
 | **Vanilla Library** | Downloaded 26.4.1 client jar: browse all vanilla assets, preview, override into the pack |
@@ -391,7 +391,7 @@ pack-specific path ever sneaks back in.
 ## Limitations and roadmap
 
 - Migration targets: the current 26.x layout plus **1.20.1**, **1.19.4**, **1.18.2** and **1.16.5** (profiles built from
-  each version's official client jar by `scripts/build_target_profiles.py`), or any **custom pack folder** via Another pack folder…. Older 1.8-era targets are not offered.
+  each version's official client jar by `scripts/build_target_profiles.py`), or **merged into any custom pack folder** via Another pack folder… (the output is a copy of that base pack with your files layered on top). Older 1.8-era targets are not offered.
   Sounds, languages, fonts, shaders and colormaps are not editable yet.
 - The Vanilla Library download and the update check are the only features that use the network (both optional).
   Model previews resolve parent chains from the vanilla jar only once it has been downloaded; without it, parents

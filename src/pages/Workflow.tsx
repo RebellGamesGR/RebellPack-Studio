@@ -77,7 +77,7 @@ export default function Workflow() {
     const outSuffix = isCustom && customTarget ? customTarget.info.suffix : target?.suffix ?? "26.4";
     const out = `${src.replace(/[\\/]+$/, "")}_${outSuffix}`;
     const targetNote = isCustom && customTarget
-      ? `the layout of ${customTarget.info.label} (${customFmtText(customTarget.info)}) — files are renamed onto the paths that pack ships; anything it does not have stays on its legacy path`
+      ? `a merge into ${customTarget.info.label} (${customFmtText(customTarget.info)}) — the output starts as a full copy of that pack (all its files) with your pack's files layered on top: your textures/models replace the base pack's file where the path matches, everything else comes from the base pack`
       : targetIsCurrent
         ? "the modern 26.x layout"
         : `the ${target?.label ?? targetId} layout (pack_format ${target?.packFormat}) — renamed to ${targetId} paths, textures that do not fit that version are left out`;
@@ -92,7 +92,7 @@ export default function Workflow() {
       addLog(`Migrating ${src} → ${out} (target: ${isCustom && customTarget ? customTarget.info.label : target?.label ?? targetId})`, "cmd");
       const r = await api.migratePack(src, out, isCustom ? null : targetIsCurrent ? null : targetId, isCustom && customTarget ? customTarget.dir : null);
       addLog(
-        `source ${r.stats.source} · copied ${r.stats.copied} · mapped ${r.stats.mapped} · unmapped ${r.stats.unmapped} · skipped ${r.stats.skipped} · collisions ${r.stats.collisions}`,
+        `source ${r.stats.source} · copied ${r.stats.copied}${r.stats.baseFiles ? ` · base files ${r.stats.baseFiles}` : ""} · mapped ${r.stats.mapped} · unmapped ${r.stats.unmapped} · skipped ${r.stats.skipped} · collisions ${r.stats.collisions}`,
       );
       addLog(`Output: ${r.outDir}`, "ok");
       addLog(`ZIP: ${r.zipPath}`, "ok");
@@ -111,7 +111,7 @@ export default function Workflow() {
         if (job === "migrate") {
           completeJob({
             title: "Migration complete",
-            message: `“${baseName(src)}” was migrated into the layout of ${res.targetLabel} as “${baseName(res.outDir)}”. ${res.stats.mapped} file(s) mapped, ${res.stats.unmapped} left on legacy paths${res.incompatible.length ? `, ${res.incompatible.length} texture(s) left on legacy paths because the target texture has a different UV layout` : ""}. See the report for details.`,
+            message: `“${baseName(src)}” was migrated into ${res.targetLabel} as “${baseName(res.outDir)}”. ${res.stats.mapped} file(s) mapped, ${res.stats.unmapped} left on legacy paths${res.stats.baseFiles ? `, ${res.stats.baseFiles} file(s) carried over from the base pack` : ""}${res.incompatible.length ? `, ${res.incompatible.length} texture(s) left out because the base texture has a different UV layout` : ""}. See the report for details.`,
             actions: [
               { label: "Open the output folder", run: () => void api.openPath(res.outDir).catch(() => undefined) },
               { label: "Validate the pack", run: () => navigate("validate") },
@@ -273,10 +273,11 @@ export default function Workflow() {
           <p className="muted small">
             {isCustom && customTarget ? (
               <>
-                Custom target {customTarget.info.label}: {fmtNumber(customTarget.info.assets)} asset files and{" "}
-                {fmtNumber(customTarget.info.entityTextures)} entity textures read from that pack; writes{" "}
-                {customFmtText(customTarget.info)}. Your pack&apos;s files are renamed onto the paths that pack ships — anything it
-                does not have stays on its legacy path and is listed in the report. Click the chip to pick a different folder.
+                Merge into {customTarget.info.label}: the output starts as a full copy of that pack (
+                {fmtNumber(customTarget.info.assets)} asset files, {fmtNumber(customTarget.info.entityTextures)} entity
+                textures; writes {customFmtText(customTarget.info)}). Your pack&apos;s textures and models are layered on
+                top — where both have the same path yours replaces the base pack&apos;s file; everything your pack does not
+                provide comes from the base pack. Click the chip to pick a different folder.
               </>
             ) : targetIsCurrent ? (
               "The current 26.x layout: rename maps, equipment textures, 26.x pack.mcmeta and a post-migration health check."
@@ -341,6 +342,7 @@ export default function Workflow() {
               [
                 ["Source files", lastMigrate.stats.source],
                 ["Copied", lastMigrate.stats.copied],
+                ...(lastMigrate.stats.baseFiles ? ([["Base files", lastMigrate.stats.baseFiles]] as [string, number][]) : []),
                 ["Mapped", lastMigrate.stats.mapped],
                 ["Unresolved", lastMigrate.stats.unmapped],
                 ["Skipped", lastMigrate.stats.skipped],

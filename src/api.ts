@@ -75,6 +75,8 @@ export type MigrateStats = {
   unmapped: number;
   skipped: number;
   collisions: number;
+  /** Files copied from the custom target pack as the base of a merged migration (0 for built-in targets). */
+  baseFiles: number;
 };
 
 export type MigrationTarget = {

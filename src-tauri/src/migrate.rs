@@ -18,6 +18,10 @@ pub struct MigrateStats {
     pub unmapped: u64,
     pub skipped: u64,
     pub collisions: u64,
+    /// Files copied from the custom target pack as the base of a merged migration (0 for the
+    /// built-in targets, which do not carry the target pack's own files).
+    #[serde(default)]
+    pub base_files: u64,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -295,6 +299,13 @@ pub fn migrate_pack_full(
     custom_dir: Option<String>,
 ) -> Result<MigrateResult, String> {
     let custom_owned: Option<TargetProfile>;
+    // A custom target acts as a *base pack*: its own files are copied into the output first and
+    // the migrated source files are layered on top (merge).
+    let custom_root: Option<std::path::PathBuf> = custom_dir
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| std::path::PathBuf::from(fsutil::trimmed(s)));
+    let merge_base = custom_root.is_some();
     let target: &TargetProfile = if let Some(dir) = custom_dir.as_deref().filter(|s| !s.trim().is_empty()) {
         custom_owned = Some(custom_target_profile(dir)?);
         custom_owned.as_ref().unwrap()
@@ -343,6 +354,22 @@ pub fn migrate_pack_full(
     let mut unresolved: Vec<String> = Vec::new();
     let mut incompatible: Vec<String> = Vec::new();
 
+    if let Some(base_root) = &custom_root {
+        // Merge: start the output as a full copy of the custom target pack. Files the migrated
+        // source writes at the same path replace these; everything the source does not provide
+        // (other textures, models, blockstates, sounds, item definitions, pack metadata …) stays
+        // from the base pack.
+        for base_file in fsutil::walk_files(base_root) {
+            let rel = fsutil::rel_forward(base_root, &base_file);
+            let dest = out_path.join(&rel);
+            if let Some(parent) = dest.parent() {
+                fs::create_dir_all(parent).map_err(|e| format!("Cannot create folder: {e}"))?;
+            }
+            fs::copy(&base_file, &dest).map_err(|e| format!("Cannot copy base pack file {rel}: {e}"))?;
+            stats.base_files += 1;
+        }
+    }
+
     for src_file in fsutil::walk_files(src) {
         let rel = fsutil::rel_forward(src, &src_file);
         stats.source += 1;
@@ -387,6 +414,12 @@ pub fn migrate_pack_full(
             }
             compatible
         };
+        // Merge mode: a texture whose UV layout does not fit the base pack's texture is left out
+        // entirely — the base pack's own texture (already copied) stays at that path.
+        if merge_base && inscope.is_empty() && incompatible.last().map(|r| r == &rel).unwrap_or(false) {
+            stats.skipped += 1;
+            continue;
+        }
         let chosen: String;
         if !inscope.is_empty() {
             let ext = Path::new(&rel)
@@ -462,28 +495,44 @@ pub fn migrate_pack_full(
     }
 
     // pack.mcmeta: keep the original description, retarget the format.
-    let mut desc = serde_json::Value::String(format!("RebellPack migrated to {}", target.id));
-    if let Ok(raw) = fs::read_to_string(src.join("pack.mcmeta")) {
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
-            if let Some(d) = v.get("pack").and_then(|p| p.get("description")) {
-                desc = d.clone();
+    let src_desc: Option<serde_json::Value> = fs::read_to_string(src.join("pack.mcmeta"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .and_then(|v| v.get("pack").and_then(|p| p.get("description")).cloned());
+    let meta = if let Some(base_root) = &custom_root {
+        // Merge: keep the base pack's pack.mcmeta (format, overlays, filters …) and take the
+        // source's description when the source has one.
+        let mut v: serde_json::Value = fs::read_to_string(base_root.join("pack.mcmeta"))
+            .ok()
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_else(|| serde_json::json!({}));
+        if let Some(d) = &src_desc {
+            if let Some(obj) = v.as_object_mut() {
+                let pack = obj.entry("pack".to_string()).or_insert_with(|| serde_json::json!({}));
+                if let Some(po) = pack.as_object_mut() {
+                    po.insert("description".to_string(), d.clone());
+                }
             }
         }
-    }
-    let meta = match target.pack_format {
-        Some(fmt) => serde_json::json!({
-            "pack": {
-                "description": desc,
-                "pack_format": fmt
-            }
-        }),
-        None => serde_json::json!({
-            "pack": {
-                "description": desc,
-                "min_format": target.min_format,
-                "max_format": target.max_format
-            }
-        }),
+        v
+    } else {
+        let desc = src_desc
+            .unwrap_or_else(|| serde_json::Value::String(format!("RebellPack migrated to {}", target.id)));
+        match target.pack_format {
+            Some(fmt) => serde_json::json!({
+                "pack": {
+                    "description": desc,
+                    "pack_format": fmt
+                }
+            }),
+            None => serde_json::json!({
+                "pack": {
+                    "description": desc,
+                    "min_format": target.min_format,
+                    "max_format": target.max_format
+                }
+            }),
+        }
     };
     fs::write(
         out_path.join("pack.mcmeta"),
@@ -503,8 +552,14 @@ pub fn migrate_pack_full(
         chrono::Local::now().to_rfc3339()
     ));
     report.push_str(&format!("target: {} ({})\n", target.id, target.label));
+    if merge_base {
+        report.push_str("mode: merge into base pack (output starts as a copy of the target pack; source files are layered on top)\n");
+    }
     report.push_str(&format!("source: {}\n", stats.source));
     report.push_str(&format!("copied: {}\n", stats.copied));
+    if stats.base_files > 0 {
+        report.push_str(&format!("base files (from custom target): {}\n", stats.base_files));
+    }
     report.push_str(&format!("mapped: {}\n", stats.mapped));
     report.push_str(&format!("unmapped: {}\n", stats.unmapped));
     report.push_str(&format!("skipped: {}\n", stats.skipped));

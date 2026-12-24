@@ -229,7 +229,7 @@ checkpoint before v4 work starts (or v4 work can begin straight away — your ca
   by appending a spec to TARGETS in the script and re-running it.
 - Vanilla-folder copy options in the new-pack wizard (if not already delivered in v4.0).
 - ✅ Deferred editor utilities: **Stamp** clone-brush tool (T), **Dither** (50% checkerboard fill) and **Outline** — shipped in v4.5.0-beta.1, together with migration targets **1.19.4** and **1.18.2**.
-- ✅ **Custom pack target** — *Another pack folder…* on the Migrate screen (v4.6.0-beta.1): migrate into the layout of any resource pack folder; its asset list, pack format and entity texture sizes become the target profile.
+- ✅ **Custom pack target (merge into a base pack)** — *Another pack folder…* on the Migrate screen (v4.6.0-beta.1, merge semantics in v4.7.0-beta.1): the output starts as a full copy of the chosen pack and the migrated source files are layered on top; base pack metadata and files your pack does not provide are carried over.
 
 ---
 

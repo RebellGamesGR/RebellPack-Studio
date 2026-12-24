@@ -2,6 +2,34 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.7.0-beta.1] — 2026-12-24 — BETA
+
+Custom pack targets become a **merge**: migrating into another custom pack now keeps everything that pack
+ships and layers your pack's files on top — the case of "migrate RebellPack_1.12 into Faithful-32x-26.4":
+the result has your pack's textures/models where it supports them and everything else from Faithful.
+
+### Merge into the base pack
+
+- After the output folder is created, **every file of the custom target pack is copied in first** (assets,
+  models, blockstates, sounds, item definitions, pack.png — its whole tree). The migrated source files are then
+  written over that base; `stats.baseFiles` (shown as "Base files" in the stats and in the report as
+  `base files (from custom target): N`) counts what came from the base pack. Files the source does not
+  provide stay from the base — nothing of the base pack is dropped.
+- Same destination path → the migrated source file wins (your texture replaces the base pack's texture).
+- A source texture whose UV layout does not fit the base pack's texture at that path is left out entirely in
+  merge mode, so the base pack's texture stays (instead of the legacy texture overwriting it).
+- `pack.mcmeta`: the base pack's file is kept (its `pack_format` / `min_format` + `max_format`, `overlays`,
+  filters and any other keys) with the source's description substituted when the source has one. Source
+  `pack.png` overrides the base one when present.
+- Report: new `mode: merge into base pack …` line and the base file count; Rust test extended
+  (`migrate_into_custom_pack_target_layout`): base-only texture + entity texture present in the output, source
+  file bytes replace the base file bytes at the same path, base `overlays` key preserved, base 64×64 cow kept
+  when the legacy cow is UV-incompatible, `baseFiles == 8` (7 assets + pack.mcmeta) → 14/14.
+- Workflow UI: confirm dialog and hint explain the merge ("the output starts as a full copy of that pack with
+  your pack's files layered on top: yours replaces the base where paths match, everything else comes from the
+  base pack"), log shows `base files N`, the Last-migration stats grid gained a "Base files" cell, completion
+  message reports the carried-over count.
+
 ## [4.6.0-beta.2] — 2026-12-24 — BETA
 
 Fix: the current 26.x migration target printed **26.3** in its output name while the target chooser said 26.4.
