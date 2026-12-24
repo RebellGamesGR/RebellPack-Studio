@@ -231,11 +231,12 @@ checkpoint before v4 work starts (or v4 work can begin straight away — your ca
 
 1. **"Colour codes" = HEX and RGB.** The pixel tools show hex + RGB/RGBA readouts under the cursor and in the colour
    picker, and accept hex input. Minecraft `§` text formatting codes are **not** part of the pixel editor.
-2. **Multi-open editors** — awaiting the user's pick after the question was re-explained in plain terms
-   (tabs + reference pane first vs. a separate OS window per texture from day one).
-3. **Versions — older targets wanted.** "Change version" goes beyond latest 26.x: migration to older target versions
-   is desired *if feasible*. Scheduled as v4.4, data-driven (each target version needs its own rename map and vanilla
-   path list, built from that version's client jar the same way the 26.4 maps were). Feasibility for each target will
-   be assessed there; the UI will only list targets with complete map data.
+2. **Multi-open editors — tabs + reference pane first.** One editor window holds tabs for the open textures/models,
+   with a side reference pane showing a second texture so colours can be picked from it. Separate OS windows (pop-out)
+   come later in v4.1. This confirms §1.7/§1.8 as written.
+3. **Versions — 26.x only until v4.4.** Change version / format-number updates stay on 26.x for now. Migration to older
+   targets (1.8, 1.12, 1.16 …, whichever maps build reliably) is deferred to **v4.4**, data-driven: each target needs
+   its own rename map and vanilla path list, built from that version's client jar the same way the 26.4 maps were; the
+   UI will only list targets with complete map data.
 4. **Stable v3.0.0 — promoted.** v3.0.0 shipped stable from beta.15 on 2026-12-24; v4 work starts as v4.0 betas on
    top of it.
