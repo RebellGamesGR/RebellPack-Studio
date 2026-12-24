@@ -3218,3 +3218,29 @@ button:disabled {
 .adjust-panel > .btn { justify-self: start; }
 .hex-input { width: 86px; padding: 5px 7px; font-size: 12px; border-radius: var(--radius-xs); border: 1px solid var(--border); background: var(--input-bg); color: var(--fg); }
 .hover-readout { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46%; }
+
+
+/* v4.2 beta.2 — symmetry, grid overlay, tiling preview, animation builder, animated badge */
+.pixel-grid { position: absolute; inset: 0; pointer-events: none; }
+.anim-card { min-height: 0; overflow-y: auto; }
+.tex-anim-badge {
+  position: absolute; top: 6px; left: 6px; z-index: 1;
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  padding: 1px 5px; border-radius: 999px; color: #10131a; background: var(--warn);
+}
+.tex-thumb { position: relative; }
+.tile-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-2); }
+.tile-canvas { width: 96px; height: 96px; border: 1px solid var(--border); border-radius: var(--radius-xs); image-rendering: pixelated; }
+.anim-builder { margin: 8px 0; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card-2); display: flex; flex-direction: column; gap: 8px; }
+.anim-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.num-input { width: 58px; padding: 4px 6px; font-size: 12px; border-radius: var(--radius-xs); border: 1px solid var(--border); background: var(--input-bg); color: var(--fg); }
+.frame-timeline { display: flex; flex-wrap: wrap; gap: 6px; }
+.frame-chip { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); }
+.frame-chip.active { border-color: var(--accent); background: var(--accent-soft); }
+.frame-thumb { min-width: 26px; height: 26px; padding: 0 5px; border: 1px solid var(--border-strong); border-radius: var(--radius-xs); background: var(--card-3); color: var(--fg); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.frame-time { width: 46px; }
+.frame-btns { display: flex; gap: 2px; }
+.mini-btn { width: 22px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--muted); font-size: 11px; cursor: pointer; }
+.mini-btn:hover:not(:disabled) { background: var(--card-3); color: var(--fg); }
+.mini-btn:disabled { opacity: 0.35; cursor: default; }
+.mini-btn.danger:hover:not(:disabled) { background: var(--err-soft); color: var(--err); }

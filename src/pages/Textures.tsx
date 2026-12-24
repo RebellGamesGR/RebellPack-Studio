@@ -50,6 +50,7 @@ function TexThumb({
           <span className="tex-skeleton" />
         )}
       </span>
+      {entry.anim && <span className="tex-anim-badge" title="Animated / has a .mcmeta sidecar">anim</span>}
       <span className="tex-name">{entry.rel.split("/").pop()}</span>
       <span className="tex-dims">{entry.width ? `${entry.width}×${entry.height}` : "unreadable"}</span>
     </button>

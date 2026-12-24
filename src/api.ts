@@ -112,6 +112,8 @@ export type TextureEntry = {
   width: number | null;
   height: number | null;
   size: number;
+  /** True when a .png.mcmeta sidecar (animation / metadata) exists next to the PNG. */
+  anim: boolean;
 };
 
 export type TextureData = { b64: string; width: number; height: number; size: number };

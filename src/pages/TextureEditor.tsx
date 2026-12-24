@@ -17,6 +17,17 @@ const TOOL_LABEL: Record<Tool, string> = {
   rect: "Rect",
   ellipse: "Ellipse",
 };
+const TOOL_KEYS: Record<Tool, string> = {
+  pencil: "B",
+  eraser: "E",
+  fill: "G",
+  picker: "I",
+  marquee: "M",
+  wand: "W",
+  line: "L",
+  rect: "R",
+  ellipse: "O",
+};
 const DRAW_TOOLS: Tool[] = ["pencil", "eraser", "fill", "picker"];
 const SELECT_TOOLS: Tool[] = ["marquee", "wand"];
 const SHAPE_TOOLS: Tool[] = ["line", "rect", "ellipse"];
@@ -157,6 +168,13 @@ export default function TextureEditor() {
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adj, setAdj] = useState<Adj>({ hue: 0, sat: 0, light: 0, bri: 0, con: 0 });
   const adjBaseRef = useRef<Uint8ClampedArray | null>(null);
+
+  // v4.2 beta.2: symmetry, grid overlay, tiling preview
+  const [symX, setSymX] = useState(false);
+  const [symY, setSymY] = useState(false);
+  const [gridOn, setGridOn] = useState(false);
+  const [tileOpen, setTileOpen] = useState(false);
+  const tileCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   // animation sidecar
   const [anim, setAnim] = useState<AnimInfo | null>(null);
@@ -744,17 +762,23 @@ export default function TextureEditor() {
     const d = dataRef.current;
     if (!d || !dims) return;
     const r = Math.max(0, brush >>> 1);
+    const put = (px: number, py: number) => {
+      if (px < 0 || py < 0 || px >= dims.w || py >= dims.h) return;
+      if (!inMask(px, py)) return;
+      const i = (py * dims.w + px) * 4;
+      d[i] = rgba[0];
+      d[i + 1] = rgba[1];
+      d[i + 2] = rgba[2];
+      d[i + 3] = rgba[3];
+    };
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
         const px = x + dx;
         const py = y + dy;
-        if (px < 0 || py < 0 || px >= dims.w || py >= dims.h) continue;
-        if (!inMask(px, py)) continue;
-        const i = (py * dims.w + px) * 4;
-        d[i] = rgba[0];
-        d[i + 1] = rgba[1];
-        d[i + 2] = rgba[2];
-        d[i + 3] = rgba[3];
+        put(px, py);
+        if (symX) put(dims.w - 1 - px, py);
+        if (symY) put(px, dims.h - 1 - py);
+        if (symX && symY) put(dims.w - 1 - px, dims.h - 1 - py);
       }
     }
   };
@@ -804,7 +828,13 @@ export default function TextureEditor() {
       return;
     }
     if (tool === "fill") {
-      floodFill(x, y, hexToRgb(color));
+      const rgb = hexToRgb(color);
+      floodFill(x, y, rgb);
+      if (dims) {
+        if (symX) floodFill(dims.w - 1 - x, y, rgb);
+        if (symY) floodFill(x, dims.h - 1 - y, rgb);
+        if (symX && symY) floodFill(dims.w - 1 - x, dims.h - 1 - y, rgb);
+      }
     } else {
       if (!inMask(x, y)) return;
       const rgb = hexToRgb(color);
@@ -947,6 +977,51 @@ export default function TextureEditor() {
     setStatus(kind === "invert" ? "Colours inverted" : kind === "desaturate" ? "Desaturated" : "Converted to grayscale");
   };
 
+  const eraseSelection = () => {
+    const d = dataRef.current;
+    const m = maskRef.current;
+    if (!d || !m) return;
+    pushUndo();
+    for (let p = 0; p < d.length / 4; p++) {
+      if (m[p]) {
+        const i = p * 4;
+        d[i] = 0;
+        d[i + 1] = 0;
+        d[i + 2] = 0;
+        d[i + 3] = 0;
+      }
+    }
+    setDirty(true);
+    setVersion((v) => v + 1);
+    setStatus(`Cleared ${selCount} selected pixel(s)`);
+  };
+
+  // ---- animation builder helpers (mutate the .mcmeta JSON text, saved with Save .mcmeta) ----
+  const patchAnimObj = (fn: (a: Record<string, unknown>) => void) => {
+    let obj: Record<string, unknown> = {};
+    try {
+      const parsed = JSON.parse(animText.trim() || "{}");
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) obj = { ...(parsed as Record<string, unknown>) };
+    } catch {
+      obj = {};
+    }
+    const prevA =
+      obj.animation && typeof obj.animation === "object" && !Array.isArray(obj.animation)
+        ? (obj.animation as Record<string, unknown>)
+        : {};
+    const a: Record<string, unknown> = { ...prevA };
+    fn(a);
+    obj.animation = a;
+    setAnimText(JSON.stringify(obj, null, 2) + "\n");
+    setFrameIdx(0);
+  };
+
+  const writeFrames = (list: { index: number; time: number | null }[]) => {
+    patchAnimObj((a) => {
+      a.frames = list.map((f) => (f.time != null ? { index: f.index, time: f.time } : f.index));
+    });
+  };
+
   // ---- pointer handling (paint, select, wand, shapes, hover readout) ----
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!current) return;
@@ -1078,6 +1153,59 @@ export default function TextureEditor() {
     }
   }, [selVer, dims, selBox, dragBox]);
 
+  // 4×4 tiling preview (check for seams)
+  useEffect(() => {
+    const cv = tileCanvasRef.current;
+    const src = canvasRef.current;
+    if (!cv || !src || !tileOpen) return;
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    const N = 4;
+    const cell = cv.width / N;
+    for (let ty = 0; ty < N; ty++) {
+      for (let tx = 0; tx < N; tx++) {
+        ctx.drawImage(src, 0, 0, src.width, src.height, tx * cell, ty * cell, cell, cell);
+      }
+    }
+  }, [tileOpen, version, dims]);
+
+  // keyboard shortcuts (ignored while typing in inputs)
+  useEffect(() => {
+    if (!current) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (document.querySelector(".modal-overlay")) return;
+      const k = e.key.toLowerCase();
+      if (e.ctrlKey || e.metaKey) {
+        if (k === "z") { e.preventDefault(); undo(); }
+        else if (k === "a") { e.preventDefault(); selectAll(); }
+        else if (k === "d") { e.preventDefault(); clearMask(); }
+        else if (k === "c") { e.preventDefault(); copySel(); }
+        else if (k === "x") { e.preventDefault(); cutSel(); }
+        else if (k === "v") { e.preventDefault(); pasteClip(); }
+        else if (k === "s") { e.preventDefault(); void save(); }
+        return;
+      }
+      if (k === "b") setTool("pencil");
+      else if (k === "e") setTool("eraser");
+      else if (k === "g") setTool("fill");
+      else if (k === "i") setTool("picker");
+      else if (k === "m") setTool("marquee");
+      else if (k === "w") setTool("wand");
+      else if (k === "l") setTool("line");
+      else if (k === "r") setTool("rect");
+      else if (k === "o") setTool("ellipse");
+      else if (k === "delete" || k === "backspace") {
+        if (maskRef.current) { e.preventDefault(); eraseSelection(); }
+      } else if (k === "escape") clearMask();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   const transformPixels = (fn: (w: number, h: number) => { w: number; h: number; map: (x: number, y: number) => [number, number] }) => {
     const d = dataRef.current;
     if (!d || !dims) return;
@@ -1152,7 +1280,7 @@ export default function TextureEditor() {
     return 1;
   }, [dims]);
 
-  const frameTimings = useMemo(() => {
+  const frameTimings = useMemo<{ frametime: number; list: { index: number; time: number | null }[] }>(() => {
     let frametime = 1;
     const fallback = Array.from({ length: frameCount }, (_, i) => ({ index: i, time: null as number | null }));
     try {
@@ -1264,6 +1392,7 @@ export default function TextureEditor() {
   }
 
   const canvasCss = dims ? `${dims.w * zoom}px` : "0px";
+  const gridStep = zoom >= 8 ? zoom : zoom >= 4 ? zoom * 4 : zoom * 8;
 
   return (
     <div className="page page-fill">
@@ -1329,7 +1458,7 @@ export default function TextureEditor() {
               <div className="pixel-toolbar">
                 <div className="tool-buttons">
                   {DRAW_TOOLS.map((t) => (
-                    <button key={t} className={`btn btn-sm ${tool === t ? "btn-primary" : "btn-ghost"}`} onClick={() => setTool(t)} title={TOOL_LABEL[t]}>
+                    <button key={t} className={`btn btn-sm ${tool === t ? "btn-primary" : "btn-ghost"}`} onClick={() => setTool(t)} title={`${TOOL_LABEL[t]} (${TOOL_KEYS[t]})`}>
                       {TOOL_LABEL[t]}
                     </button>
                   ))}
@@ -1340,7 +1469,7 @@ export default function TextureEditor() {
                       key={t}
                       className={`btn btn-sm ${tool === t ? "btn-primary" : "btn-ghost"}`}
                       onClick={() => setTool(t)}
-                      title={t === "marquee" ? "Select a rectangular area" : "Magic wand: select by colour (tolerance below)"}
+                      title={t === "marquee" ? `Select a rectangular area (${TOOL_KEYS[t]})` : `Magic wand: select by colour — Shift-click adds (${TOOL_KEYS[t]})`}
                     >
                       {TOOL_LABEL[t]}
                     </button>
@@ -1348,7 +1477,7 @@ export default function TextureEditor() {
                 </div>
                 <div className="tool-buttons">
                   {SHAPE_TOOLS.map((t) => (
-                    <button key={t} className={`btn btn-sm ${tool === t ? "btn-primary" : "btn-ghost"}`} onClick={() => setTool(t)} title={`Draw a ${TOOL_LABEL[t].toLowerCase()} in the brush colour`}>
+                    <button key={t} className={`btn btn-sm ${tool === t ? "btn-primary" : "btn-ghost"}`} onClick={() => setTool(t)} title={`Draw a ${TOOL_LABEL[t].toLowerCase()} in the brush colour (${TOOL_KEYS[t]})`}>
                       {TOOL_LABEL[t]}
                     </button>
                   ))}
@@ -1420,6 +1549,12 @@ export default function TextureEditor() {
                 >
                   <Icon name="eye" size={14} /> Reference
                 </button>
+                <button className={`btn btn-sm ${gridOn ? "btn-primary" : "btn-ghost"}`} onClick={() => setGridOn((v) => !v)} title="Pixel grid overlay">
+                  Grid
+                </button>
+                <button className={`btn btn-sm ${tileOpen ? "btn-primary" : "btn-ghost"}`} onClick={() => setTileOpen((v) => !v)} title="4×4 tiling preview to check for seams">
+                  Tiles
+                </button>
                 <button
                   className="btn btn-ghost btn-sm"
                   onClick={() => void api.openEditorWindow("texture", packDir, current.rel).catch((e) => showToast(errText(e), "error"))}
@@ -1440,6 +1575,14 @@ export default function TextureEditor() {
                 </button>
               </div>
               <div className="sel-row">
+                <label className="checkbox small" title="Mirror every stroke across the vertical centre line">
+                  <input type="checkbox" checked={symX} onChange={(e) => setSymX(e.target.checked)} />
+                  <span>Mirror X</span>
+                </label>
+                <label className="checkbox small" title="Mirror every stroke across the horizontal centre line">
+                  <input type="checkbox" checked={symY} onChange={(e) => setSymY(e.target.checked)} />
+                  <span>Mirror Y</span>
+                </label>
                 {tool === "wand" && (
                   <>
                     <label className="field-inline">
@@ -1524,6 +1667,16 @@ export default function TextureEditor() {
                       className="pixel-overlay pixelated"
                       style={{ width: canvasCss, height: dims ? `${dims.h * zoom}px` : "0px" }}
                     />
+                    {gridOn && dims && (
+                      <div
+                        className="pixel-grid"
+                        style={{
+                          backgroundImage:
+                            "linear-gradient(to right, rgba(255,255,255,0.30) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.30) 1px, transparent 1px)",
+                          backgroundSize: `${gridStep}px ${gridStep}px`,
+                        }}
+                      />
+                    )}
                   </div>
                 </div>
                 {refOpen && (
@@ -1608,7 +1761,15 @@ export default function TextureEditor() {
                 <button className="btn btn-ghost btn-sm" onClick={replaceSwatch} disabled={!swatch || swatch === color}>
                   Replace all {swatch ?? "…"} pixels with {color}
                 </button>
+                <span className="spacer" />
+                <span className="muted small">Shortcuts: B E G I · M W · L R O · Ctrl+Z / A / D / C / X / V / S · Del clears</span>
               </div>
+              {tileOpen && (
+                <div className="tile-row">
+                  <canvas ref={tileCanvasRef} width={96} height={96} className="pixelated tile-canvas" title="Tiled 4×4 preview" />
+                  <div className="muted small">Tiling preview (4×4) — judge whether the texture repeats without seams.</div>
+                </div>
+              )}
             </>
           ) : (
             <div className="empty-inline grow-center">
@@ -1647,7 +1808,11 @@ export default function TextureEditor() {
                       </div>
                     </>
                   ) : (
-                    <div className="muted small">This texture is a single frame (height equals width), so it has no animation strip.</div>
+                    <div className="muted small">
+                      This texture is a single frame (height equals width). To animate it, make the PNG a vertical strip —
+                      width × (frames × width), e.g. 16×64 for four frames — by importing or resizing one; the timeline
+                      and playback appear here automatically.
+                    </div>
                   )}
                 </div>
               </div>
@@ -1658,6 +1823,140 @@ export default function TextureEditor() {
                 placeholder='{"animation": {"frametime": 2}}'
                 onChange={(e) => setAnimText(e.target.value)}
               />
+              {frameCount > 1 && (
+                <div className="anim-builder">
+                  <div className="anim-controls">
+                    <label className="field-inline">
+                      <span className="small muted">Frame time</span>
+                      <input
+                        className="num-input"
+                        type="number"
+                        min={1}
+                        max={200}
+                        value={frameTimings.frametime}
+                        onChange={(e) => {
+                          const v = Math.max(1, Number(e.target.value) || 1);
+                          patchAnimObj((a) => {
+                            a.frametime = v;
+                          });
+                        }}
+                        title="Ticks per frame (1 tick = 50 ms)"
+                      />
+                      <span className="muted small">ticks</span>
+                    </label>
+                    <label className="checkbox small">
+                      <input
+                        type="checkbox"
+                        checked={Boolean((() => { try { return (JSON.parse(animText.trim() || "{}")?.animation ?? {}).interpolate; } catch { return false; } })())}
+                        onChange={(e) =>
+                          patchAnimObj((a) => {
+                            a.interpolate = e.target.checked;
+                          })
+                        }
+                      />
+                      <span>Interpolate frames</span>
+                    </label>
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      onClick={() =>
+                        patchAnimObj((a) => {
+                          delete a.frames;
+                        })
+                      }
+                      disabled={!(animText.includes("\"frames\""))}
+                      title="Reset playback to 0, 1, 2… (removes per-frame times)"
+                    >
+                      Sequential
+                    </button>
+                  </div>
+                  <div className="frame-timeline" role="list" aria-label="Frame timeline">
+                    {frameTimings.list.map((f, i) => (
+                      <div key={`${i}-${f.index}`} className={`frame-chip ${i === frameIdx % Math.max(1, frameTimings.list.length) ? "active" : ""}`}>
+                        <button
+                          className="frame-thumb"
+                          onClick={() => setFrameIdx(i)}
+                          title={`Playback frame ${i + 1} — strip frame ${f.index}`}
+                        >
+                          {f.index}
+                        </button>
+                        <input
+                          className="num-input frame-time"
+                          type="number"
+                          min={1}
+                          max={200}
+                          value={f.time ?? ""}
+                          placeholder={String(frameTimings.frametime)}
+                          title="Duration for this frame in ticks (empty = frame time)"
+                          onChange={(e) => {
+                            const raw = e.target.value.trim();
+                            const list = frameTimings.list.map((x) => ({ index: x.index, time: x.time }));
+                            list[i] = { ...list[i], time: raw === "" ? null : Math.max(1, Number(raw) || 1) };
+                            writeFrames(list);
+                          }}
+                        />
+                        <div className="frame-btns">
+                          <button
+                            className="mini-btn"
+                            title="Move earlier"
+                            disabled={i === 0}
+                            onClick={() => {
+                              const list = frameTimings.list.map((x) => ({ index: x.index, time: x.time }));
+                              const t = list[i - 1];
+                              list[i - 1] = list[i];
+                              list[i] = t;
+                              writeFrames(list);
+                            }}
+                          >
+                            ◀
+                          </button>
+                          <button
+                            className="mini-btn"
+                            title="Move later"
+                            disabled={i === frameTimings.list.length - 1}
+                            onClick={() => {
+                              const list = frameTimings.list.map((x) => ({ index: x.index, time: x.time }));
+                              const t = list[i + 1];
+                              list[i + 1] = list[i];
+                              list[i] = t;
+                              writeFrames(list);
+                            }}
+                          >
+                            ▶
+                          </button>
+                          <button
+                            className="mini-btn"
+                            title="Duplicate this frame in playback"
+                            onClick={() => {
+                              const list = frameTimings.list.map((x) => ({ index: x.index, time: x.time }));
+                              list.splice(i + 1, 0, { ...list[i] });
+                              writeFrames(list);
+                            }}
+                          >
+                            ⧉
+                          </button>
+                          <button
+                            className="mini-btn danger"
+                            title="Skip this frame in playback"
+                            disabled={frameTimings.list.length <= 1}
+                            onClick={() => {
+                              const list = frameTimings.list.map((x) => ({ index: x.index, time: x.time }));
+                              list.splice(i, 1);
+                              writeFrames(list);
+                            }}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="muted small">
+                    Frame time is in ticks (1 tick = 50 ms). Reorder, duplicate or skip frames here — the changes go into
+                    the .mcmeta when you press <strong>Save .mcmeta</strong>. Loop ≈{" "}
+                    {Math.round(frameTimings.list.reduce((sum, f) => sum + (f.time ?? frameTimings.frametime), 0) * 50)} ms.
+                  </div>
+                </div>
+              )}
               <div className="toolbar-row">
                 <button className="btn btn-ghost btn-sm" onClick={() => setAnimText(DEFAULT_ANIM)}>
                   Insert template

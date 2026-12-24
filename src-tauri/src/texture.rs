@@ -16,6 +16,8 @@ pub struct TextureEntry {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub size: u64,
+    /// True when a `.png.mcmeta` sidecar (animation / texture metadata) sits next to the PNG.
+    pub anim: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -58,12 +60,17 @@ pub fn list_textures(pack_dir: &str) -> Result<Vec<TextureEntry>, String> {
             Err(_) => (None, None),
         };
         let size = fs::metadata(&full).map(|m| m.len()).unwrap_or(0);
+        let anim = Path::new(&full).with_file_name(format!(
+            "{}.mcmeta",
+            full.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+        )).is_file();
         out.push(TextureEntry {
             path: full.to_string_lossy().to_string(),
             rel,
             width,
             height,
             size,
+            anim,
         });
     }
     Ok(out)

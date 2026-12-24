@@ -2,6 +2,42 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.2.0-beta.2] — 2026-12-24 — BETA
+
+**Texture Studio, part 2** — symmetry, grid, tiling preview, keyboard shortcuts and the animation builder. This
+completes v4.2.
+
+### Painting helpers
+
+- **Mirror X / Mirror Y** checkboxes: every pencil, eraser, shape and fill stroke is mirrored across the vertical
+  and/or horizontal centre line of the texture (diagonal mirror when both are on). Selection masks still apply.
+- **Grid** toggle: pixel grid overlay on the canvas (cell follows zoom — per pixel when zoomed 8× or more).
+- **Tiles** toggle: 4×4 tiling preview beside the palette — judge whether a texture repeats without seams.
+
+### Keyboard shortcuts (Texture Editor)
+
+- Tools: **B** pencil, **E** eraser, **G** fill, **I** picker, **M** select, **W** wand, **L** line, **R** rect,
+  **O** ellipse. **Ctrl+Z** undo, **Ctrl+A** select all, **Ctrl+D** deselect, **Ctrl+C / X / V** copy / cut / paste,
+  **Ctrl+S** save, **Delete / Backspace** clears the selected pixels, **Esc** deselects. Shortcuts are ignored while
+  typing in inputs, and button tooltips show the key.
+
+### Animation builder
+
+- Shown automatically when the texture is a vertical strip (height = frames × width) or has `.mcmeta` frames:
+  - **Frame time** input (ticks, 1 tick = 50 ms) and **Interpolate frames** checkbox write `frametime` / `interpolate`.
+  - **Frame timeline**: one chip per playback frame with its strip-frame number, per-frame time input, and buttons to
+    move earlier/later, duplicate or skip a frame — written into `animation.frames` (as plain indexes or
+    `{index,time}` objects). **Sequential** resets the playback order to 0, 1, 2….
+  - The preview plays at real speed from these timings and shows the estimated loop length ("Loop ≈ N ms").
+  - Single-frame textures explain how to become animated (vertical strip); the timeline appears on its own.
+- **Texture Browser**: thumbnails of textures that have a `.png.mcmeta` sidecar show a small **anim** badge
+  (`TextureEntry.anim` added in Rust, true when the sidecar file exists).
+
+### Notes
+
+- `npx tsc --noEmit` clean; Rust suite 11/11. v4.2 is now feature-complete (selection/wand/shapes/adjust/colour UX
+  from beta.1 + symmetry/grid/tiles/shortcuts/animation builder here).
+
 ## [4.2.0-beta.1] — 2026-12-24 — BETA
 
 **Texture Studio, part 1** — selection tools, the magic wand, shapes, colour adjustments and colour readouts in the
