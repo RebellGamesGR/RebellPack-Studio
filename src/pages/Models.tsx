@@ -1,11 +1,189 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, baseName, errText, joinPath, type JsonCheck } from "../api";
+import { api, baseName, errText, joinPath, pickJsonFile, pickSavePath, type JsonCheck } from "../api";
+import { ContextMenuView, copyText, useContextMenu, type MenuItem } from "../components/ContextMenu";
 import { Icon } from "../components/Icon";
+import { Modal } from "../components/Modal";
 import { ModelVisual, type ModelJson } from "../components/ModelVisual";
+import { MODEL_CATS, modelCategory } from "../lib/categories";
+import { MODEL_PRESETS, presetModelJson, type ModelPresetId } from "../lib/modelPresets";
 import { useStudio } from "../store";
 
+/** Path inside the pack for a list entry (pack rel, "models/…", "items/…" or "assets/…"). */
+function modelPackPath(packDir: string, rel: string): string {
+  const r = rel.replace(/\\/g, "/").replace(/^\/+/, "");
+  if (r.startsWith("assets/")) return joinPath(packDir, r);
+  if (r.startsWith("items/") || r.startsWith("models/")) return joinPath(packDir, `assets/minecraft/${r}`);
+  return joinPath(packDir, `assets/minecraft/models/${r}`);
+}
+
+/** Pack-relative "assets/…" form of a list entry, for delete/import commands. */
+function modelAssetsRel(rel: string): string {
+  const r = rel.replace(/\\/g, "/").replace(/^\/+/, "");
+  if (r.startsWith("assets/")) return r;
+  if (r.startsWith("items/") || r.startsWith("models/")) return `assets/minecraft/${r}`;
+  return `assets/minecraft/models/${r}`;
+}
+
+/** List-entry form for a freshly imported "assets/minecraft/…" path: block/item models use the
+ *  pack rel (`block/x.json`), item definitions keep `items/x.json`. */
+export function assetsRelToListRel(assetsRel: string): string {
+  const r = assetsRel.replace(/^assets\/minecraft\//, "");
+  return r.startsWith("items/") ? r : r.replace(/^models\//, "");
+}
+
+type ModelModalState = { mode: "gallery" } | { mode: "import"; source: string };
+
+function NewModelModal({
+  packDir,
+  initial,
+  onClose,
+  onCreated,
+}: {
+  packDir: string;
+  initial: ModelModalState;
+  onClose: () => void;
+  onCreated: (listRel: string) => void;
+}) {
+  const { busy, addLog, showToast } = useStudio();
+  const isImport = initial.mode === "import";
+  const [preset, setPreset] = useState<ModelPresetId>("cube");
+  const [name, setName] = useState(isImport ? baseName(initial.source).replace(/\.json$/i, "") : "my_model");
+  const [dest, setDest] = useState<"block" | "item" | "definition">("block");
+  const [error, setError] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+
+  const presetDef = MODEL_PRESETS.find((x) => x.id === preset) ?? MODEL_PRESETS[0];
+  const effectiveDest = isImport ? dest : presetDef.folder === "item" ? "item" : "block";
+  const cleanName = name.trim().replace(/\\/g, "/").replace(/^\/+/, "").replace(/\.json$/i, "");
+  const jsonName = cleanName ? `${cleanName}.json` : "";
+  const assetsRel =
+    effectiveDest === "definition"
+      ? `assets/minecraft/items/${jsonName}`
+      : effectiveDest === "item"
+        ? `assets/minecraft/models/item/${jsonName}`
+        : `assets/minecraft/models/block/${jsonName}`;
+  const valid = Boolean(jsonName);
+
+  const submit = async () => {
+    if (!valid || working) return;
+    setWorking(true);
+    setError(null);
+    try {
+      if (isImport) {
+        await api.importJsonFile(packDir, initial.source, assetsRel);
+        addLog(`Imported ${assetsRel}`, "ok");
+      } else {
+        await api.writeText(modelPackPath(packDir, assetsRel), presetModelJson(preset), true);
+        addLog(`Created ${assetsRel} from the ${presetDef.label} template`, "ok");
+      }
+      showToast(isImport ? "Model imported" : "Model created", "ok");
+      onCreated(assetsRelToListRel(assetsRel));
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={isImport ? "Import model JSON" : "New model"}
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          <button className="btn btn-ghost intent-close" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" onClick={() => void submit()} disabled={!valid || working || busy}>
+            <Icon name="check" size={15} /> {isImport ? "Import & open" : "Create & open"}
+          </button>
+        </>
+      }
+    >
+      {isImport ? (
+        <div className="form-grid">
+          <div className="field">
+            <span className="field-label">Source file</span>
+            <div className="field-value mono small" title={initial.source}>
+              {initial.source}
+            </div>
+          </div>
+          <div className="field">
+            <span className="field-label">Import as</span>
+            <div className="res-chips">
+              {(
+                [
+                  ["block", "Block model"],
+                  ["item", "Item model"],
+                  ["definition", "Item definition"],
+                ] as const
+              ).map(([id, label]) => (
+                <button key={id} className={`res-chip ${dest === id ? "active" : ""}`} onClick={() => setDest(id)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="field">
+            <span className="field-label">File name</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="my_model" spellCheck={false} />
+          </label>
+        </div>
+      ) : (
+        <>
+          <div className="field">
+            <span className="field-label">Template</span>
+            <div className="choice-cards choice-cards-grid">
+              {MODEL_PRESETS.map((pr) => (
+                <button
+                  key={pr.id}
+                  type="button"
+                  className={`choice-card ${preset === pr.id ? "active" : ""}`}
+                  onClick={() => setPreset(pr.id)}
+                >
+                  <span className="choice-icon">
+                    <Icon name={pr.folder === "item" ? "image" : "cube"} size={18} />
+                  </span>
+                  <span className="choice-copy">
+                    <span className="choice-title">{pr.label}</span>
+                    <span className="choice-desc">{pr.desc}</span>
+                  </span>
+                  <span className={`choice-radio ${preset === pr.id ? "on" : ""}`} />
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="field">
+            <span className="field-label">
+              File name — saved as <span className="mono">{assetsRel || "…"}</span>
+            </span>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="my_model"
+              spellCheck={false}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void submit();
+              }}
+            />
+          </label>
+        </>
+      )}
+      {error && <div className="error-card">{error}</div>}
+      <div className="template-preview muted">
+        <Icon name="braces" size={15} />
+        <span>
+          Will create: <span className="mono">{assetsRel || "…"}</span>
+          {isImport ? " — JSON is validated and pretty-printed." : ` — ${presetDef.label} template, texture hints set so it renders at once.`}
+        </span>
+      </div>
+    </Modal>
+  );
+}
+
 export default function Models() {
-  const { packDir, confirm, run, addLog, setStatus, showToast, selectPack, busy } = useStudio();
+  const { packDir, confirm, run, addLog, setStatus, showToast, selectPack, busy, refreshSummary } = useStudio();
   const [folder, setFolder] = useState("");
   const [models, setModels] = useState<{ rel: string; src: "pack" | "vanilla" }[]>([]);
   const [source, setSource] = useState<"pack" | "vanilla">("pack");
@@ -20,6 +198,9 @@ export default function Models() {
   const [missingModelsDir, setMissingModelsDir] = useState(false);
   const [undoCount, setUndoCount] = useState(0);
   const [mode, setMode] = useState<"visual" | "json">("visual");
+  const [cat, setCat] = useState("all");
+  const [modelModal, setModelModal] = useState<ModelModalState | null>(null);
+  const { menu, open: openMenu, close: closeMenu } = useContextMenu();
   const undoRef = useRef<string[]>([]);
   const loadedFor = useRef("");
 
@@ -68,10 +249,21 @@ export default function Models() {
     void loadModels(packDir);
   }, [packDir, loadModels]);
 
+  const catCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const it of models) {
+      const c = modelCategory(it.rel);
+      m.set(c, (m.get(c) ?? 0) + 1);
+    }
+    return m;
+  }, [models]);
+
+  const inCat = useMemo(() => (cat === "all" ? models : models.filter((m) => modelCategory(m.rel) === cat)), [models, cat]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? models.filter((m) => m.rel.toLowerCase().includes(q)) : models;
-  }, [models, query]);
+    return q ? inCat.filter((m) => m.rel.toLowerCase().includes(q)) : inCat;
+  }, [inCat, query]);
   const packModelCount = useMemo(() => models.filter((m) => m.src === "pack").length, [models]);
 
   const dirty = content !== saved;
@@ -176,7 +368,7 @@ export default function Models() {
       });
       if (!ok) return;
     }
-    const path = joinPath(folder, current);
+    const path = modelPackPath(packDir, current);
     const out = await run("Saving model…", async () => {
       await api.writeText(path, content, res.ok);
       const fresh = await api.readText(path);
@@ -229,6 +421,83 @@ export default function Models() {
     await handleSelect(name);
   };
 
+  const handleModelCreated = async (listRel: string) => {
+    setModelModal(null);
+    if (!packDir) return;
+    await loadModels(packDir);
+    await handleSelect(listRel);
+    refreshSummary();
+  };
+
+  const handleModelExport = async (m: { rel: string; src: string }) => {
+    if (!packDir || m.src !== "pack") return;
+    const dest = await pickSavePath("Export a copy of this model", baseName(m.rel), "json");
+    if (!dest) return;
+    try {
+      await api.copyFile(modelPackPath(packDir, m.rel), dest);
+      addLog(`Exported model copy → ${dest}`, "ok");
+      showToast("Model exported", "ok");
+    } catch (e) {
+      showToast(errText(e), "error");
+    }
+  };
+
+  const handleModelDelete = async (m: { rel: string; src: string }) => {
+    if (!packDir || m.src !== "pack") return;
+    const ok = await confirm({
+      title: "Delete model?",
+      message: `Delete ${m.rel} from the pack?\n\nThis cannot be undone.`,
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deletePackFile(packDir, modelAssetsRel(m.rel));
+      addLog(`Deleted ${m.rel}`, "warn");
+      showToast("Model deleted", "ok");
+      if (current === m.rel) {
+        setCurrent(null);
+        setContent("");
+        setSaved("");
+      }
+      await loadModels(packDir);
+      refreshSummary();
+    } catch (e) {
+      showToast(errText(e), "error");
+    }
+  };
+
+  const modelMenu = (m: { rel: string; src: "pack" | "vanilla" }): MenuItem[] => {
+    const inPack = m.src === "pack";
+    return [
+      { label: "Open in editor", icon: "pencil", onClick: () => void handleSelect(m.rel) },
+      {
+        label: "Open in external editor",
+        icon: "external",
+        disabled: !inPack || !packDir,
+        onClick: () => { if (packDir) void api.openFile(modelPackPath(packDir, m.rel)).catch((err) => showToast(errText(err), "error")); },
+      },
+      { label: "Export copy…", icon: "download", disabled: !inPack, onClick: () => void handleModelExport(m) },
+      { sep: true },
+      {
+        label: "Reveal in Explorer",
+        icon: "folder",
+        disabled: !inPack || !packDir,
+        onClick: () => { if (packDir) void api.openPath(modelPackPath(packDir, m.rel), true).catch(() => undefined); },
+      },
+      {
+        label: "Copy path",
+        icon: "file",
+        onClick: () =>
+          void copyText(packDir ? modelPackPath(packDir, m.rel) : m.rel).then((ok) =>
+            showToast(ok ? "Path copied" : "Could not copy the path", ok ? "ok" : "error"),
+          ),
+      },
+      { sep: true },
+      { label: "Delete…", icon: "trash", danger: true, disabled: !inPack || busy, onClick: () => void handleModelDelete(m) },
+    ];
+  };
+
   const downloadVanilla = async () => {
     const res = await run("Downloading vanilla library…", async () => api.downloadVanilla());
     if (res && packDir) {
@@ -276,7 +545,7 @@ export default function Models() {
       setStatus(`Remapped ${res.changed} model(s), ${res.failed} failed`);
       if (current) {
         try {
-          const fresh = await api.readText(joinPath(folder, current));
+          const fresh = await api.readText(modelPackPath(packDir, current));
           setContent(fresh);
           setSaved(fresh);
         } catch {
@@ -339,6 +608,21 @@ export default function Models() {
             <Icon name="search" size={15} />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filter models…" spellCheck={false} />
           </div>
+          <div className="res-chips cat-chips cat-chips-list">
+            {MODEL_CATS.map((c) => {
+              const n = c.id === "all" ? models.length : (catCounts.get(c.id) ?? 0);
+              return (
+                <button
+                  key={c.id}
+                  className={`res-chip ${cat === c.id ? "active" : ""} ${n === 0 ? "cat-zero" : ""}`}
+                  onClick={() => setCat(c.id)}
+                  title={`${n} model(s)`}
+                >
+                  {c.label} <span className="cat-count">{n}</span>
+                </button>
+              );
+            })}
+          </div>
           <div className="new-model-row">
             <input
               value={newName}
@@ -356,6 +640,20 @@ export default function Models() {
               title="Create a new model JSON in your pack (cube_all template)"
             >
               <Icon name="plus" size={13} /> New
+            </button>
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={() => setModelModal({ mode: "gallery" })}
+              title="Create a model from a template gallery"
+            >
+              <Icon name="layout" size={13} /> Gallery
+            </button>
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={() => void pickJsonFile("Choose a model JSON to import").then((src) => { if (src) setModelModal({ mode: "import", source: src }); })}
+              title="Import an existing model JSON into the pack"
+            >
+              <Icon name="download" size={13} /> Import
             </button>
           </div>
           <div className="models-list">
@@ -376,6 +674,7 @@ export default function Models() {
                   key={`${m.src}:${m.rel}`}
                   className={`model-item ${current === m.rel ? "active" : ""}`}
                   onClick={() => void handleSelect(m.rel)}
+                  onContextMenu={(ev) => openMenu(ev, modelMenu(m))}
                   title={m.src === "vanilla" ? `${m.rel} (vanilla — saving writes a copy into your pack)` : m.rel}
                 >
                   <Icon name="braces" size={13} />
@@ -525,6 +824,11 @@ export default function Models() {
           )}
         </div>
       </div>
+      <ContextMenuView menu={menu} onClose={closeMenu} />
+      {modelModal && packDir && (
+        <NewModelModal packDir={packDir} initial={modelModal} onClose={() => setModelModal(null)} onCreated={(rel) => void handleModelCreated(rel)} />
+      )}
+
     </div>
   );
 }

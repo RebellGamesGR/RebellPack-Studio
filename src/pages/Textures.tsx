@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, baseName, errText, fmtBytes, fmtNumber, type ResizeResult, type TextureEntry } from "../api";
+import { api, baseName, errText, fmtBytes, fmtNumber, pickPng, pickSavePath, type ResizeResult, type TextureEntry } from "../api";
+import { ContextMenuView, copyText, useContextMenu, type MenuItem } from "../components/ContextMenu";
 import { Icon } from "../components/Icon";
+import { Modal } from "../components/Modal";
+import { TEXTURE_CATS, textureCategory } from "../lib/categories";
 import { useStudio } from "../store";
 
 const PAGE_SIZE = 120;
@@ -9,10 +12,12 @@ function TexThumb({
   entry,
   selected,
   onSelect,
+  onContext,
 }: {
   entry: TextureEntry;
   selected: boolean;
   onSelect: () => void;
+  onContext?: (e: React.MouseEvent) => void;
 }) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -35,7 +40,7 @@ function TexThumb({
   }, [entry.path]);
 
   return (
-    <button className={`tex-thumb ${selected ? "selected" : ""}`} onClick={onSelect} title={entry.rel}>
+    <button className={`tex-thumb ${selected ? "selected" : ""}`} onClick={onSelect} onContextMenu={onContext} title={entry.rel}>
       <span className="tex-img">
         {src ? (
           <img src={src} alt="" draggable={false} />
@@ -51,8 +56,142 @@ function TexThumb({
   );
 }
 
+const NEW_SIZES = [16, 32, 64, 128, 256];
+type CreateMode = { mode: "new" } | { mode: "import"; source: string };
+
+/** "New texture…" / "Import image…" dialog: pick folder + filename, size and template. */
+function TextureCreateModal({
+  packDir,
+  initial,
+  dirs,
+  onClose,
+  onCreated,
+}: {
+  packDir: string;
+  initial: CreateMode;
+  dirs: string[];
+  onClose: () => void;
+  onCreated: (rel: string) => void;
+}) {
+  const { busy, addLog, showToast } = useStudio();
+  const isImport = initial.mode === "import";
+  const [folder, setFolder] = useState("assets/minecraft/textures/block");
+  const [filename, setFilename] = useState(isImport ? baseName(initial.source) : "new_texture");
+  const [size, setSize] = useState(16);
+  const [template, setTemplate] = useState<"transparent" | "white" | "checker">("transparent");
+  const [error, setError] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+
+  const cleanFile = filename.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+  const withExt = cleanFile.toLowerCase().endsWith(".png") ? cleanFile : cleanFile ? `${cleanFile}.png` : "";
+  const rel = `${folder.trim().replace(/[\\/]+$/, "").replace(/\\/g, "/")}/${withExt}`;
+  const valid = folder.trim().length > 0 && withExt.length > 0;
+
+  const submit = async () => {
+    if (!valid || working) return;
+    setWorking(true);
+    setError(null);
+    try {
+      if (isImport) {
+        await api.importTexture(packDir, initial.source, rel);
+        addLog(`Imported ${rel}`, "ok");
+      } else {
+        await api.createTexture(packDir, rel, size, size, template);
+        addLog(`Created ${rel} (${size}×${size}, ${template})`, "ok");
+      }
+      showToast(isImport ? "Texture imported" : "Texture created", "ok");
+      onCreated(rel);
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={isImport ? "Import image as texture" : "New texture"}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn btn-ghost intent-close" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" onClick={() => void submit()} disabled={!valid || working || busy}>
+            <Icon name="check" size={15} /> {isImport ? "Import & open in editor" : "Create & open in editor"}
+          </button>
+        </>
+      }
+    >
+      <div className="form-grid">
+        {isImport && (
+          <div className="field">
+            <span className="field-label">Source image</span>
+            <div className="field-value mono small" title={initial.source}>
+              {initial.source}
+            </div>
+          </div>
+        )}
+        <label className="field">
+          <span className="field-label">Destination folder (inside the pack)</span>
+          <input value={folder} onChange={(e) => setFolder(e.target.value)} list="tex-create-dirs" spellCheck={false} />
+          <datalist id="tex-create-dirs">
+            {dirs.map((d) => (
+              <option key={d} value={d} />
+            ))}
+          </datalist>
+        </label>
+        <label className="field">
+          <span className="field-label">File name</span>
+          <input
+            value={filename}
+            onChange={(e) => setFilename(e.target.value)}
+            placeholder="my_texture.png"
+            spellCheck={false}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void submit();
+            }}
+          />
+        </label>
+        {!isImport && (
+          <>
+            <div className="field">
+              <span className="field-label">Size</span>
+              <div className="res-chips">
+                {NEW_SIZES.map((sz) => (
+                  <button key={sz} className={`res-chip ${size === sz ? "active" : ""}`} onClick={() => setSize(sz)}>
+                    {sz}×{sz}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="field">
+              <span className="field-label">Starting fill</span>
+              <div className="res-chips">
+                {(["transparent", "white", "checker"] as const).map((tpl) => (
+                  <button key={tpl} className={`res-chip ${template === tpl ? "active" : ""}`} onClick={() => setTemplate(tpl)}>
+                    {tpl === "transparent" ? "Transparent" : tpl === "white" ? "White" : "Checker"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+      {error && <div className="error-card">{error}</div>}
+      <div className="template-preview muted">
+        <Icon name="image" size={15} />
+        <span>
+          Will create: <span className="mono">{rel || "…"}</span>
+          {isImport ? " — re-encoded as a clean RGBA PNG." : ` — ${size}×${size} ${template}.`}
+        </span>
+      </div>
+    </Modal>
+  );
+}
+
 export default function Textures() {
-  const { packDir, confirm, run, addLog, setStatus, showToast, selectPack, busy, navigate, setPendingTexture } = useStudio();
+  const { packDir, confirm, run, addLog, setStatus, showToast, selectPack, busy, navigate, setPendingTexture, refreshSummary } = useStudio();
   const [entries, setEntries] = useState<TextureEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +203,9 @@ export default function Textures() {
   const [toRes, setToRes] = useState(64);
   const [resizeResult, setResizeResult] = useState<ResizeResult | null>(null);
   const [lastSingle, setLastSingle] = useState<string | null>(null);
+  const [cat, setCat] = useState("all");
+  const [createMode, setCreateMode] = useState<CreateMode | null>(null);
+  const { menu, open: openMenu, close: closeMenu } = useContextMenu();
   const loadedFor = useRef("");
 
   const load = (dir: string) => {
@@ -116,15 +258,96 @@ export default function Textures() {
     };
   }, [selected]);
 
+  const catCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const e of entries) {
+      const c = textureCategory(e.rel);
+      m.set(c, (m.get(c) ?? 0) + 1);
+    }
+    return m;
+  }, [entries]);
+
+  const inCat = useMemo(() => (cat === "all" ? entries : entries.filter((e) => textureCategory(e.rel) === cat)), [entries, cat]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return entries;
-    return entries.filter((e) => e.rel.toLowerCase().includes(q));
-  }, [entries, query]);
+    if (!q) return inCat;
+    return inCat.filter((e) => e.rel.toLowerCase().includes(q));
+  }, [inCat, query]);
 
-  useEffect(() => setLimit(PAGE_SIZE), [query]);
+  const dirs = useMemo(() => {
+    const set = new Set<string>();
+    for (const e of entries) {
+      const i = e.rel.lastIndexOf("/");
+      if (i > 0) set.add(e.rel.slice(0, i));
+    }
+    return Array.from(set).sort();
+  }, [entries]);
+
+  useEffect(() => setLimit(PAGE_SIZE), [query, cat]);
 
   const visible = filtered.slice(0, limit);
+
+  const handleCreated = (rel: string) => {
+    setCreateMode(null);
+    if (packDir) load(packDir);
+    refreshSummary();
+    setPendingTexture(rel);
+    navigate("editor");
+  };
+
+  const handleExportCopy = async (entry: TextureEntry) => {
+    const dest = await pickSavePath("Export a copy of this texture", baseName(entry.path), "png");
+    if (!dest) return;
+    try {
+      await api.copyFile(entry.path, dest);
+      addLog(`Exported copy → ${dest}`, "ok");
+      showToast("Texture exported", "ok");
+    } catch (e) {
+      showToast(errText(e), "error");
+    }
+  };
+
+  const handleDelete = async (entry: TextureEntry) => {
+    if (!packDir) return;
+    const ok = await confirm({
+      title: "Delete texture?",
+      message: `Delete ${entry.rel} from the pack?\n\nA matching .mcmeta animation file is removed too. This cannot be undone.`,
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deletePackFile(packDir, entry.rel);
+      addLog(`Deleted ${entry.rel}`, "warn");
+      showToast("Texture deleted", "ok");
+      setSelected(null);
+      load(packDir);
+      refreshSummary();
+    } catch (e) {
+      showToast(errText(e), "error");
+    }
+  };
+
+  const menuFor = (entry: TextureEntry): MenuItem[] => [
+    { label: "View", icon: "eye", onClick: () => setSelected(entry) },
+    { label: "Open in editor", icon: "pencil", onClick: () => { setPendingTexture(entry.rel); navigate("editor"); } },
+    {
+      label: "Open in external editor",
+      icon: "external",
+      onClick: () => void api.openFile(entry.path).catch((err) => showToast(errText(err), "error")),
+    },
+    { label: "Export copy…", icon: "download", onClick: () => void handleExportCopy(entry) },
+    { sep: true },
+    { label: "Reveal in Explorer", icon: "folder", onClick: () => void api.openPath(entry.path, true).catch(() => undefined) },
+    {
+      label: "Copy path",
+      icon: "file",
+      onClick: () => void copyText(entry.path).then((ok) => showToast(ok ? "Path copied" : "Could not copy the path", ok ? "ok" : "error")),
+    },
+    { sep: true },
+    { label: "Delete…", icon: "trash", danger: true, disabled: busy, onClick: () => void handleDelete(entry) },
+  ];
 
   const handleResizeSelected = async () => {
     if (!packDir || !selected) return;
@@ -195,9 +418,37 @@ export default function Textures() {
         <span className="muted small">
           {loading ? "Scanning pack…" : `${fmtNumber(filtered.length)} of ${fmtNumber(entries.length)} PNGs`}
         </span>
+        <button className="btn btn-primary btn-sm" onClick={() => setCreateMode({ mode: "new" })} title="Create a blank texture in the pack">
+          <Icon name="plus" size={14} /> New texture
+        </button>
+        <button
+          className="btn btn-ghost btn-sm"
+          onClick={() => void pickPng("Choose a PNG image to import into the pack").then((src) => { if (src) setCreateMode({ mode: "import", source: src }); })}
+          title="Import an existing PNG as a pack texture"
+        >
+          <Icon name="download" size={14} /> Import image
+        </button>
         <button className="btn btn-ghost btn-sm" onClick={() => load(packDir)} disabled={loading}>
           <Icon name="refresh" size={14} /> Refresh
         </button>
+      </div>
+
+      <div className="card cat-bar">
+        <div className="res-chips cat-chips">
+          {TEXTURE_CATS.map((c) => {
+            const n = c.id === "all" ? entries.length : (catCounts.get(c.id) ?? 0);
+            return (
+              <button
+                key={c.id}
+                className={`res-chip ${cat === c.id ? "active" : ""} ${n === 0 ? "cat-zero" : ""}`}
+                onClick={() => setCat(c.id)}
+                title={`${n} texture(s)`}
+              >
+                {c.label} <span className="cat-count">{n}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {error && (
@@ -217,7 +468,16 @@ export default function Textures() {
             <>
               <div className="texture-grid">
                 {visible.map((e) => (
-                  <TexThumb key={e.rel} entry={e} selected={selected?.rel === e.rel} onSelect={() => setSelected(e)} />
+                  <TexThumb
+                    key={e.rel}
+                    entry={e}
+                    selected={selected?.rel === e.rel}
+                    onSelect={() => setSelected(e)}
+                    onContext={(ev) => {
+                      setSelected(e);
+                      openMenu(ev, menuFor(e));
+                    }}
+                  />
                 ))}
               </div>
               {filtered.length > limit && (
@@ -344,6 +604,17 @@ export default function Textures() {
           </div>
         </div>
       </div>
+      <ContextMenuView menu={menu} onClose={closeMenu} />
+      {createMode && packDir && (
+        <TextureCreateModal
+          packDir={packDir}
+          initial={createMode}
+          dirs={dirs}
+          onClose={() => setCreateMode(null)}
+          onCreated={handleCreated}
+        />
+      )}
+
     </div>
   );
 }

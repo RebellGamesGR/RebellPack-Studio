@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::pngutil;
 use crate::{
-    anim, backup, data, diff, export, fsutil, gui, hygiene, inspect, launchers, migrate, model, newpack, packmeta, preview,
+    anim, backup, data, diff, export, fsutil, gui, hygiene, inspect, launchers, migrate, model, newpack, packedit, packmeta, preview,
     repair, template, texture, validate, ziputil,
 };
 
@@ -699,5 +699,70 @@ fn new_pack_empty_clone_and_guards() {
     assert!(newpack::create_new_pack(&p(&parent), "X", "", "weird", None).is_err());
     assert!(newpack::create_new_pack(&p(&tmp.join("nope")), "X", "", "empty", None).is_err());
 
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+
+#[test]
+fn v4_packedit_create_import_copy_delete() {
+    let tmp = scratch("packedit");
+    let root = tmp.join("pack");
+    fs::create_dir_all(&root).unwrap();
+
+    // create_texture: checker template is opaque, transparent is empty
+    let rel = "assets/minecraft/textures/block/new_block.png";
+    let created = packedit::create_texture(&p(&root), rel, 16, 16, "checker").unwrap();
+    assert!(Path::new(&created).is_file());
+    let (w, h, px) = pngutil::decode_rgba(Path::new(&created)).unwrap();
+    assert_eq!((w, h), (16, 16));
+    assert!(px.chunks_exact(4).all(|c| c[3] == 255));
+    let rel2 = "assets/minecraft/textures/item/blank.png";
+    packedit::create_texture(&p(&root), rel2, 32, 32, "transparent").unwrap();
+    let (_, _, px2) = pngutil::decode_rgba(&root.join(rel2)).unwrap();
+    assert!(px2.iter().all(|b| *b == 0));
+    // guards: bad paths / sizes / templates
+    assert!(packedit::create_texture(&p(&root), "assets/minecraft/textures/../evil.png", 16, 16, "white").is_err());
+    assert!(packedit::create_texture(&p(&root), "notassets/textures/x.png", 16, 16, "white").is_err());
+    assert!(packedit::create_texture(&p(&root), "assets/minecraft/textures/block/x.txt", 16, 16, "white").is_err());
+    assert!(packedit::create_texture(&p(&root), "assets/minecraft/textures/block/x.png", 0, 16, "white").is_err());
+    assert!(packedit::create_texture(&p(&root), "assets/minecraft/textures/block/x.png", 16, 16, "rainbow").is_err());
+
+    // import_texture: normalises an outside PNG, rejects non-PNG
+    let src_png = tmp.join("outside.png");
+    write_solid_png(&src_png, 8, 8, [10, 20, 30, 255]);
+    let irel = "assets/minecraft/textures/entity/imported.png";
+    packedit::import_texture(&p(&root), &p(&src_png), irel).unwrap();
+    let (iw, ih, ipx) = pngutil::decode_rgba(&root.join(irel)).unwrap();
+    assert_eq!((iw, ih), (8, 8));
+    assert_eq!(&ipx[0..4], &[10, 20, 30, 255]);
+    let junk = tmp.join("junk.png");
+    fs::write(&junk, b"not a png at all").unwrap();
+    assert!(packedit::import_texture(&p(&root), &p(&junk), "assets/minecraft/textures/block/junk.png").is_err());
+
+    // import_json_file: validates JSON and the destination folder
+    let src_json = tmp.join("m.json");
+    fs::write(&src_json, "{\"parent\":\"minecraft:block/cube_all\",\"textures\":{\"all\":\"minecraft:block/stone\"}}").unwrap();
+    let jrel = "assets/minecraft/models/block/my_model.json";
+    packedit::import_json_file(&p(&root), &p(&src_json), jrel).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&fs::read_to_string(root.join(jrel)).unwrap()).unwrap();
+    assert_eq!(saved["parent"], "minecraft:block/cube_all");
+    let bad_json = tmp.join("bad.json");
+    fs::write(&bad_json, "{not json").unwrap();
+    assert!(packedit::import_json_file(&p(&root), &p(&bad_json), "assets/minecraft/models/block/bad.json").is_err());
+    assert!(packedit::import_json_file(&p(&root), &p(&src_json), "assets/minecraft/textures/block/model.json").is_err());
+
+    // copy_file (export copy)
+    let exp = tmp.join("exported.png");
+    packedit::copy_file(&p(&root.join(rel)), &p(&exp)).unwrap();
+    assert!(exp.is_file());
+    assert!(packedit::copy_file(&p(&tmp.join("missing.png")), &p(&exp)).is_err());
+
+    // delete_pack_file removes the file and its .mcmeta sidecar, refuses paths outside assets/ or traversal
+    fs::write(root.join(format!("{rel}.mcmeta")), "{}").unwrap();
+    packedit::delete_pack_file(&p(&root), rel).unwrap();
+    assert!(!root.join(rel).exists());
+    assert!(!root.join(format!("{rel}.mcmeta")).exists());
+    assert!(packedit::delete_pack_file(&p(&root), "pack.mcmeta").is_err());
+    assert!(packedit::delete_pack_file(&p(&root), "assets/../pack.mcmeta").is_err());
     let _ = fs::remove_dir_all(&tmp);
 }

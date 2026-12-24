@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 
 // ---------- Types mirrored from the Rust structs ----------
 
@@ -214,6 +214,14 @@ export const api = {
     invoke<string>("create_template_pack", { parentDir, name, resolution }),
   createNewPack: (parentDir: string, name: string, description: string, base: "empty" | "vanilla" | "clone", sourceDir?: string | null) =>
     invoke<NewPackResult>("create_new_pack", { parentDir, name, description, base, sourceDir: sourceDir ?? null }),
+  createTexture: (packDir: string, rel: string, width: number, height: number, template: "transparent" | "white" | "checker") =>
+    invoke<string>("create_texture", { packDir, rel, width, height, template }),
+  importTexture: (packDir: string, sourcePath: string, rel: string) =>
+    invoke<string>("import_texture", { packDir, sourcePath, rel }),
+  importJsonFile: (packDir: string, sourcePath: string, rel: string) =>
+    invoke<string>("import_json_file", { packDir, sourcePath, rel }),
+  copyFile: (srcPath: string, destPath: string) => invoke<string>("copy_file", { srcPath, destPath }),
+  deletePackFile: (packDir: string, rel: string) => invoke<string>("delete_pack_file", { packDir, rel }),
 
   scanPack: (packDir: string) => invoke<InspectRow[]>("scan_pack", { packDir }),
   guiCheck: (packDir: string) => invoke<GuiReport>("gui_check", { packDir }),
@@ -309,6 +317,26 @@ export async function pickPng(title: string): Promise<string | null> {
     multiple: false,
     title,
     filters: [{ name: "PNG image", extensions: ["png"] }],
+  });
+  return typeof res === "string" ? res : null;
+}
+
+export async function pickJsonFile(title: string): Promise<string | null> {
+  const res = await open({
+    directory: false,
+    multiple: false,
+    title,
+    filters: [{ name: "JSON model", extensions: ["json"] }],
+  });
+  return typeof res === "string" ? res : null;
+}
+
+/** Save-dialog returning the destination path chosen by the user (null when cancelled). */
+export async function pickSavePath(title: string, defaultName: string, ext?: string): Promise<string | null> {
+  const res = await save({
+    title,
+    defaultPath: defaultName,
+    filters: ext ? [{ name: `${ext.toUpperCase()} file`, extensions: [ext] }] : undefined,
   });
   return typeof res === "string" ? res : null;
 }

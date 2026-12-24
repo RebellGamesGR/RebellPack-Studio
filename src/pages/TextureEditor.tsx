@@ -1,9 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, baseName, errText, type AnimInfo, type TextureEntry } from "../api";
+import { api, baseName, errText, joinPath, type AnimInfo, type TextureEntry } from "../api";
 import { Icon } from "../components/Icon";
 import { useStudio } from "../store";
 
 type Tool = "pencil" | "eraser" | "fill" | "picker";
+
+/** A parked (inactive) editor tab: its pixels, undo stack and sidecar state survive switching. */
+type TabSnap = {
+  entry: TextureEntry;
+  pixels: Uint8ClampedArray;
+  undo: Uint8ClampedArray[];
+  dims: { w: number; h: number };
+  dirty: boolean;
+  anim: AnimInfo | null;
+  animText: string;
+  zoom: number;
+};
 
 function hexToRgb(hex: string): [number, number, number] {
   const h = hex.replace("#", "");
@@ -61,13 +73,23 @@ export default function TextureEditor() {
   const [animPlaying, setAnimPlaying] = useState(false);
   const [frameIdx, setFrameIdx] = useState(0);
 
+  // tabs + reference pane
+  const [tabs, setTabs] = useState<TabSnap[]>([]);
+  const [refOpen, setRefOpen] = useState(false);
+  const [refRel, setRefRel] = useState("");
+  const [refPixels, setRefPixels] = useState<{ w: number; h: number; data: Uint8ClampedArray } | null>(null);
+
   const dataRef = useRef<Uint8ClampedArray | null>(null);
   const undoRef = useRef<Uint8ClampedArray[]>([]);
   const drawingRef = useRef(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const refCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
+    setTabs([]);
+    setRefRel("");
+    setRefPixels(null);
     if (!packDir) {
       setTextures([]);
       setCurrent(null);
@@ -128,17 +150,56 @@ export default function TextureEditor() {
     computePalette();
   }, [computePalette, version, dims]);
 
+  const snapshotActive = (): TabSnap | null => {
+    if (!current || !dataRef.current || !dims) return null;
+    return { entry: current, pixels: dataRef.current, undo: [...undoRef.current], dims, dirty, anim, animText, zoom };
+  };
+
+  const restoreTab = (t: TabSnap) => {
+    dataRef.current = t.pixels;
+    undoRef.current = [...t.undo];
+    setUndoCount(t.undo.length);
+    setDims(t.dims);
+    setCurrent(t.entry);
+    setDirty(t.dirty);
+    setAnim(t.anim);
+    setAnimText(t.animText);
+    setZoom(t.zoom);
+    setSwatch(null);
+    setAnimPlaying(false);
+    setFrameIdx(0);
+    setError(null);
+    setVersion((v) => v + 1);
+    setStatus(`Editing ${t.entry.rel}`);
+  };
+
+  const clearActive = () => {
+    dataRef.current = null;
+    undoRef.current = [];
+    setUndoCount(0);
+    setCurrent(null);
+    setDims(null);
+    setDirty(false);
+    setAnim(null);
+    setAnimText("");
+    setSwatch(null);
+    setVersion((v) => v + 1);
+  };
+
+  // Opening a texture keeps the current one open as a tab (unsaved edits included) — nothing is discarded.
   const openTexture = async (t: TextureEntry) => {
     if (!packDir) return;
-    if (dirty) {
-      const ok = await confirm({
-        title: "Discard unsaved changes?",
-        message: "The current texture has unsaved pixel edits.",
-        confirmLabel: "Discard changes",
-        danger: true,
-      });
-      if (!ok) return;
+    if (current?.rel === t.rel) return;
+    const snap = snapshotActive();
+    const parked = tabs.find((x) => x.entry.rel === t.rel);
+    if (parked) {
+      const others = tabs.filter((x) => x.entry.rel !== t.rel);
+      setTabs(snap ? [snap, ...others] : others);
+      restoreTab(parked);
+      return;
     }
+    const previousTabs = tabs;
+    setTabs(snap ? [snap, ...tabs] : tabs);
     setError(null);
     setAnimPlaying(false);
     setFrameIdx(0);
@@ -167,9 +228,108 @@ export default function TextureEditor() {
       addLog(`Opened ${t.rel} (${img.width}×${img.height})`, "cmd");
       setStatus(`Editing ${t.rel}`);
     } catch (e) {
+      setTabs(previousTabs);
       setError(errText(e));
       showToast(errText(e), "error");
     }
+  };
+
+  const closeActiveTab = async () => {
+    if (!current) return;
+    if (dirty) {
+      const ok = await confirm({
+        title: "Close unsaved texture?",
+        message: `${baseName(current.rel)} has unsaved pixel edits. Close the tab and lose them?`,
+        confirmLabel: "Close without saving",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    const closed = current.rel;
+    if (tabs.length > 0) {
+      const [next, ...rest] = tabs;
+      setTabs(rest);
+      restoreTab(next);
+    } else {
+      clearActive();
+      setStatus("No texture open");
+    }
+    addLog(`Closed ${closed}`, "info");
+  };
+
+  const closeOtherTab = async (snap: TabSnap) => {
+    if (snap.dirty) {
+      const ok = await confirm({
+        title: "Close unsaved texture?",
+        message: `${baseName(snap.entry.rel)} has unsaved pixel edits. Close the tab and lose them?`,
+        confirmLabel: "Close without saving",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    setTabs((prev) => prev.filter((x) => x.entry.rel !== snap.entry.rel));
+    addLog(`Closed ${snap.entry.rel}`, "info");
+  };
+
+  // ---- reference pane: show a second texture beside the canvas and pick colours from it ----
+  const loadReference = async (rel: string) => {
+    setRefRel(rel);
+    if (!rel || !packDir) {
+      setRefPixels(null);
+      return;
+    }
+    // open tabs (including unsaved pixels) are used when the reference is one of them
+    if (current && current.rel === rel && dataRef.current && dims) {
+      setRefPixels({ w: dims.w, h: dims.h, data: new Uint8ClampedArray(dataRef.current) });
+      return;
+    }
+    const parked = tabs.find((t) => t.entry.rel === rel);
+    if (parked) {
+      setRefPixels({ w: parked.dims.w, h: parked.dims.h, data: new Uint8ClampedArray(parked.pixels) });
+      return;
+    }
+    try {
+      const data = await api.loadTexture(joinPath(packDir, rel));
+      const img = await loadImage(`data:image/png;base64,${data.b64}`);
+      const off = document.createElement("canvas");
+      off.width = img.width;
+      off.height = img.height;
+      const ctx = off.getContext("2d");
+      if (!ctx) throw new Error("Canvas is not available");
+      ctx.drawImage(img, 0, 0);
+      const id = ctx.getImageData(0, 0, img.width, img.height);
+      setRefPixels({ w: img.width, h: img.height, data: new Uint8ClampedArray(id.data) });
+    } catch (e) {
+      setRefPixels(null);
+      showToast(errText(e), "error");
+    }
+  };
+
+  useEffect(() => {
+    const cv = refCanvasRef.current;
+    if (!cv || !refPixels) return;
+    if (cv.width !== refPixels.w || cv.height !== refPixels.h) {
+      cv.width = refPixels.w;
+      cv.height = refPixels.h;
+    }
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(refPixels.data), refPixels.w, refPixels.h), 0, 0);
+  }, [refPixels, refOpen]);
+
+  const pickFromRef = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!refPixels) return;
+    const cv = refCanvasRef.current;
+    if (!cv) return;
+    const rect = cv.getBoundingClientRect();
+    const x = Math.floor(((e.clientX - rect.left) / rect.width) * refPixels.w);
+    const y = Math.floor(((e.clientY - rect.top) / rect.height) * refPixels.h);
+    if (x < 0 || y < 0 || x >= refPixels.w || y >= refPixels.h) return;
+    const i = (y * refPixels.w + x) * 4;
+    const hex = rgbToHex(refPixels.data[i], refPixels.data[i + 1], refPixels.data[i + 2]);
+    setColor(hex);
+    setSwatch(hex);
+    setStatus(`Picked ${hex} from the reference${refPixels.data[i + 3] < 255 ? " (semi-transparent pixel)" : ""}`);
   };
 
   // ---- confirm bridge removed: `confirm` comes straight from the studio context ----
@@ -477,6 +637,32 @@ export default function TextureEditor() {
         </div>
 
         <div className="card editor-card">
+          {(tabs.length > 0 || current) && (
+            <div className="editor-tabs" role="tablist">
+              {tabs.map((t) => (
+                <div key={t.entry.rel} className="editor-tab" title={t.entry.rel}>
+                  <button className="editor-tab-main" role="tab" onClick={() => void openTexture(t.entry)}>
+                    {t.dirty && <span className="tab-dot" title="Unsaved changes" />}
+                    <span className="ellipsis">{baseName(t.entry.rel)}</span>
+                  </button>
+                  <button className="tab-close" title="Close tab" onClick={() => void closeOtherTab(t)}>
+                    ×
+                  </button>
+                </div>
+              ))}
+              {current && (
+                <div className="editor-tab active" role="tab" title={current.rel}>
+                  <button className="editor-tab-main" role="tab" aria-selected="true">
+                    {dirty && <span className="tab-dot" title="Unsaved changes" />}
+                    <span className="ellipsis">{baseName(current.rel)}</span>
+                  </button>
+                  <button className="tab-close" title="Close tab" onClick={() => void closeActiveTab()}>
+                    ×
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {current && dims ? (
             <>
               <div className="editor-head">
@@ -532,20 +718,64 @@ export default function TextureEditor() {
                     <Icon name="refresh" size={14} /> Undo ({undoCount})
                   </button>
                 </div>
+                <button
+                  className={`btn btn-sm ${refOpen ? "btn-primary" : "btn-ghost"}`}
+                  onClick={() => setRefOpen((v) => !v)}
+                  title="Show a second texture beside the canvas — click it to pick colours"
+                >
+                  <Icon name="eye" size={14} /> Reference
+                </button>
                 <button className="btn btn-primary btn-sm" onClick={() => void save()} disabled={!dirty || busy}>
                   <Icon name="save" size={14} /> Save
                 </button>
               </div>
-              <div className="editor-stage">
-                <canvas
-                  ref={canvasRef}
-                  className="pixel-canvas pixelated"
-                  style={{ width: canvasCss, height: dims ? `${dims.h * zoom}px` : "0px" }}
-                  onPointerDown={onPointerDown}
-                  onPointerMove={onPointerMove}
-                  onPointerUp={onPointerUp}
-                  onPointerCancel={onPointerUp}
-                />
+              <div className={`editor-stage-wrap ${refOpen ? "with-ref" : ""}`}>
+                <div className="editor-stage">
+                  <canvas
+                    ref={canvasRef}
+                    className="pixel-canvas pixelated"
+                    style={{ width: canvasCss, height: dims ? `${dims.h * zoom}px` : "0px" }}
+                    onPointerDown={onPointerDown}
+                    onPointerMove={onPointerMove}
+                    onPointerUp={onPointerUp}
+                    onPointerCancel={onPointerUp}
+                  />
+                </div>
+                {refOpen && (
+                  <div className="ref-pane">
+                    <div className="ref-head">
+                      <span className="small">Reference</span>
+                      <button className="icon-btn" onClick={() => setRefOpen(false)} title="Hide reference">
+                        <Icon name="close" size={15} />
+                      </button>
+                    </div>
+                    <select className="select-sm ref-select" value={refRel} onChange={(e) => void loadReference(e.target.value)}>
+                      <option value="">Pick a texture…</option>
+                      {textures
+                        .filter((t) => t.rel.includes("/textures/") && current?.rel !== t.rel)
+                        .map((t) => (
+                          <option key={t.rel} value={t.rel}>
+                            {t.rel.replace(/^assets\/[^/]+\/textures\//, "")}
+                          </option>
+                        ))}
+                    </select>
+                    {refPixels ? (
+                      <>
+                        <canvas
+                          ref={refCanvasRef}
+                          className="pixelated ref-canvas"
+                          onPointerDown={pickFromRef}
+                          title="Click to pick a colour"
+                        />
+                        <div className="muted small">Click the reference to use its colour as the brush colour.</div>
+                      </>
+                    ) : (
+                      <div className="muted small">
+                        Pick another texture from the pack to compare it with — or click it to sample colours. Unsaved open tabs work too.
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="palette-row">
                 <span className="small muted">Palette</span>

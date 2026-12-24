@@ -7,8 +7,8 @@ use std::path::Path;
 use crate::config::{load_config, save_config as write_config, Config};
 use crate::fsutil;
 use crate::{
-    anim, backup, blockbench, diff, export, gui, hygiene, inspect, launchers, migrate, model, newpack, packmeta,
-    preview, repair, template, texture, validate, vanilla,
+    anim, backup, blockbench, diff, export, gui, hygiene, inspect, launchers, migrate, model, newpack, packedit,
+    packmeta, preview, repair, template, texture, validate, vanilla,
 };
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -140,6 +140,33 @@ pub fn create_new_pack(
     source_dir: Option<String>,
 ) -> Result<newpack::NewPackResult, String> {
     newpack::create_new_pack(&parent_dir, &name, &description, &base, source_dir.as_deref())
+}
+
+// ---------------------------------------------------------------- v4.1: pack editing helpers
+
+#[tauri::command]
+pub fn create_texture(pack_dir: String, rel: String, width: u32, height: u32, template: String) -> Result<String, String> {
+    packedit::create_texture(&pack_dir, &rel, width, height, &template)
+}
+
+#[tauri::command]
+pub fn import_texture(pack_dir: String, source_path: String, rel: String) -> Result<String, String> {
+    packedit::import_texture(&pack_dir, &source_path, &rel)
+}
+
+#[tauri::command]
+pub fn import_json_file(pack_dir: String, source_path: String, rel: String) -> Result<String, String> {
+    packedit::import_json_file(&pack_dir, &source_path, &rel)
+}
+
+#[tauri::command]
+pub fn copy_file(src_path: String, dest_path: String) -> Result<String, String> {
+    packedit::copy_file(&src_path, &dest_path)
+}
+
+#[tauri::command]
+pub fn delete_pack_file(pack_dir: String, rel: String) -> Result<String, String> {
+    packedit::delete_pack_file(&pack_dir, &rel)
 }
 
 #[tauri::command]

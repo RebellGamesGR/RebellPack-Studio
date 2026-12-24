@@ -186,10 +186,10 @@ panorama sides — those are rebuilt by the game or by the repair step).
 | **Validator** | Full pack health checks with filterable issues (All / Errors / Warnings / Passed) |
 | **Vanilla Library** | Downloaded 26.4.1 client jar: browse all vanilla assets, preview, override into the pack |
 | **Deploy & Pack Info** | Launcher detection + "Export & install" into resourcepacks, `pack.mcmeta` editor, `pack.png` icon setter |
-| **Texture Browser** | Searchable PNG grid, preview, dimensions, reveal/open, single and batch resize |
-| **Texture Editor** | Pixel editor (pencil, eraser, fill, picker, palette swap, flip/rotate, undo) + `.png.mcmeta` animation editor with strip preview; reachable one click from the Texture Browser (**Paint in editor**) |
+| **Texture Browser** | Searchable PNG grid with category chips (Items, Blocks, Entity, Armor, GUI/HUD, …), right-click menu (open in editor / external editor / export copy / reveal / copy path / delete), **New texture** & **Import image** dialogs, single and batch resize |
+| **Texture Editor** | Pixel editor with **tabs** (several textures open, unsaved edits kept) and a **Reference** pane for picking colours from another texture; pencil, eraser, fill, picker, palette swap, flip/rotate, undo; `.png.mcmeta` animation editor with strip preview |
 | **Pack Hygiene** | Reference checker, unused textures, duplicates, find & replace with diff preview, rename texture with reference update |
-| **Model Editor** | Visual 3D editor with inherited-geometry preview, drag/resize handles, presets, texture picker, vanilla models and item definitions — plus raw JSON and bulk texture-path remap |
+| **Model Editor** | Visual 3D editor with inherited-geometry preview, drag/resize handles, presets, texture picker, vanilla models and item definitions; category chips (Blocks / Items / Item definitions), right-click menu, **Gallery** templates and **Import JSON** — plus raw JSON and bulk remap |
 | **Inspector** | Searchable file table with metadata; double-click opens the file |
 | **GUI Tools** | GUI Checker, Overlay Compare (pack sheet drawn over vanilla with an opacity slider) and GUI Sheet Slicer in tabs |
 | **Diff & Repair** | Asset diff, one-click repair with backup, Blockbench launch |

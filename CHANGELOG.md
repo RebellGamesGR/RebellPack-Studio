@@ -2,6 +2,59 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.1.0-beta.1] — 2026-12-24 — BETA
+
+**Lists and Context** — first v4.1 beta: right-click context menus, texture/model categories, new/import dialogs,
+and a texture editor with tabs and a reference pane for colour picking.
+
+### Context menus (right-click)
+
+- New reusable `ContextMenu` component (fixed-position, viewport-clamped, closes on click-outside / Escape).
+- **Texture Browser** thumbnails (right-click selects the texture): View · Open in editor · Open in external editor ·
+  Export copy… (save dialog + copy) · Reveal in Explorer · Copy path · Delete… (with confirm; removes `.mcmeta` too).
+- **Model Editor** list rows: Open in editor · Open in external editor · Export copy… · Reveal in Explorer ·
+  Copy path · Delete… — disabled where a vanilla entry has no file on disk.
+- New Rust module `packedit.rs` with `create_texture`, `import_texture`, `import_json_file`, `copy_file`,
+  `delete_pack_file` — path guards (only `assets/`, no `..`, no colons/wildcards), canonical-path check on delete,
+  PNG decode/re-encode on import, JSON validation on model import. Rust test `v4_packedit_create_import_copy_delete`
+  (11 tests green).
+
+### Categories
+
+- Texture Browser category chips with counts: All, Items, Blocks, Entity, Armor, GUI / HUD, Particles, Mob effects,
+  Paintings, Environment, Font, Colormap, Other — derived from the vanilla path taxonomy (`src/lib/categories.ts`),
+  combined with search, All always first.
+- Model Editor chips: All, Blocks, Items, Item definitions, Other — understands pack rels (`block/x.json`), vanilla
+  rels (`models/block/x.json`) and item definitions (`items/x.json`).
+
+### New / import dialogs
+
+- **New texture…** dialog: destination folder (datalist of existing texture folders), file name, size chips
+  (16–256), starting fill (transparent / white / checker). **Import image…** picks a PNG and re-encodes it into the
+  pack. Both open the result straight in the Texture Editor.
+- **Model gallery / Import JSON**: "Gallery" opens six parent-based templates (cube, slab, stairs, door, plant,
+  item sprite) with texture hints; "Import" validates an existing JSON and writes it as a block model, item model or
+  item definition. Both open the result immediately.
+
+### Texture Editor: tabs + reference pane
+
+- Multiple textures stay open as **tabs** — unsaved pixel edits survive switching (no more discard prompt when opening
+  another texture); tabs show an unsaved dot and close with × (confirm only when dirty).
+- **Reference** button shows a second texture beside the canvas (any pack texture or open tab, unsaved pixels
+  included); clicking the reference picks that pixel's colour as the brush colour.
+
+### Fixed
+
+- **Vanilla model / item-definition overrides saved to the wrong path**: saving a vanilla entry wrote to
+  `assets/minecraft/models/models/...` (and `models/items/...` for item definitions) instead of
+  `assets/minecraft/models/...` / `assets/minecraft/items/...`. Path resolution now uses `modelPackPath` for save and
+  reload; verified on a vanilla model override.
+
+### Still to come in v4.1
+
+- Pop-out OS editor windows, the screen eyedropper command, and context menus on the Vanilla Library / Inspector
+  lists — planned for the next v4.1 beta.
+
 ## [4.0.0-beta.1] — 2026-12-24 — BETA
 
 **Home and Jobs** — the first v4 beta. The studio now starts on a Home screen that asks what you want to do and
