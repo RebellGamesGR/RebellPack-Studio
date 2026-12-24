@@ -227,14 +227,15 @@ checkpoint before v4 work starts (or v4 work can begin straight away — your ca
 
 ---
 
-## 3. Decisions I need from you before v4.0
+## 3. Decisions (recorded 2026-12-24)
 
-1. **"Colour codes"** — hex/RGB/alpha readouts in the pixel tools (my assumption), or Minecraft `§` formatting
-   codes for text/description/lang files?
-2. **Multi-open editors** — are tabs + a reference pane inside one editor window acceptable as the first step
-   (with pop-out windows later in v4.1)? Or do you want OS windows for every texture/model from day one?
-3. **Versions** — should "change version" mean only *update format numbers to latest 26.x* plus the existing
-   1.12 → 26.x migration, or do you want migration to specific *older* targets (1.8, 1.12, 1.16 …) too?
-   Each extra target needs its own rename-map data.
-4. **Stable v3.0.0** — promote beta.15 to stable now as the checkpoint before v4 betas start, or keep everything
-   as betas until v4 is done?
+1. **"Colour codes" = HEX and RGB.** The pixel tools show hex + RGB/RGBA readouts under the cursor and in the colour
+   picker, and accept hex input. Minecraft `§` text formatting codes are **not** part of the pixel editor.
+2. **Multi-open editors** — awaiting the user's pick after the question was re-explained in plain terms
+   (tabs + reference pane first vs. a separate OS window per texture from day one).
+3. **Versions — older targets wanted.** "Change version" goes beyond latest 26.x: migration to older target versions
+   is desired *if feasible*. Scheduled as v4.4, data-driven (each target version needs its own rename map and vanilla
+   path list, built from that version's client jar the same way the 26.4 maps were). Feasibility for each target will
+   be assessed there; the UI will only list targets with complete map data.
+4. **Stable v3.0.0 — promoted.** v3.0.0 shipped stable from beta.15 on 2026-12-24; v4 work starts as v4.0 betas on
+   top of it.

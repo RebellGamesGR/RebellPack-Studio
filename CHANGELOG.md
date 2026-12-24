@@ -2,6 +2,18 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [3.0.0] — 2026-12-24 — STABLE
+
+First stable v3 release. Same feature set as v3.0.0-beta.15 (the pre-stable audit fixed duplicate Live Preview,
+simplified migration, added Paint in editor, and hardened CSP / URL opening), promoted to the stable channel after
+real-pack play-testing in PrismLauncher. Installed 2.1.x–2.3.0 copies are offered 3.0.0 by the in-app updater.
+
+Headline changes since v2.3.0: pixel Texture Editor with animation sidecar editing; visual Model Editor (parent-chain
+geometry, vanilla models, item definitions, presets, texture picker, drag/resize handles); Pack Hygiene; Vanilla
+Library; Deploy & Pack Info with Locate folder; GUI Overlay Compare; import intent dialog and one-click legacy
+migration; 1.12 entity-texture aspect blocking; post-migration health check; portable mode (`portable.txt` →
+`data\`); strict CSP and hardened link opening. Full notes: `docs/release-notes-v3.0.0.md`.
+
 ## [3.0.0-beta.15] — 2026-12-24 — BETA
 
 Pre-stable audit: de-duplication, simpler migration, faster editing, security hardening. Same feature set as

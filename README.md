@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v3.0.0--beta.14-orange" alt="Release"></a>
+  <a href="https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest"><img src="https://img.shields.io/badge/release-v3.0.0-green" alt="Release"></a>
   <a href="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml"><img src="https://github.com/RebellGamesGR/RebellPack-Studio/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-3ecf8e" alt="Platform">
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB" alt="Tauri 2">
@@ -59,13 +59,14 @@ the studio works on whatever pack the user selects.
 
 Grab the latest build from the [**Releases**](https://github.com/RebellGamesGR/RebellPack-Studio/releases/latest) page.
 
-> **v3.0.0-beta.14 (pre-release)** — the editing update described below. Pre-releases are not offered by the in-app
-> updater; stable installs stay on the latest stable release (v2.3.0) until v3 is promoted.
+> **v3.0.0 — stable.** The editing release: pixel Texture Editor, visual Model Editor, Pack Hygiene, Vanilla
+> Library, Deploy & Pack Info and portable mode. Installed v2.1.x–v2.3.0 copies are offered this update by the in-app
+> updater; see `docs/release-notes-v3.0.0.md` for the full notes.
 
 | Asset | What it is |
 | --- | --- |
-| `RebellPack-Studio-3.0.0-beta.14-x64-setup.exe` | Windows installer (per-user, no admin prompt needed) — **use this one for automatic updates** |
-| `RebellPack-Studio-3.0.0-beta.14-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe`; settings and the vanilla library stay in its `data\` folder (no automatic updates) |
+| `RebellPack-Studio-3.0.0-x64-setup.exe` | Windows installer (per-user, no admin prompt needed) — **use this one for automatic updates** |
+| `RebellPack-Studio-3.0.0-windows-x64-portable.zip` | Portable build — unzip anywhere and run `RebellPack Studio.exe`; settings and the vanilla library stay in its `data\` folder (no automatic updates) |
 
 Requirements: Windows 10/11 x64. The Microsoft Edge WebView2 runtime is required; it is preinstalled on Windows 11 and
 current Windows 10. No other dependencies — the app has no runtime data files and only contacts the internet to check
@@ -361,8 +362,8 @@ pack-specific path ever sneaks back in.
 
 ## Limitations and roadmap
 
-- This release is a **beta**: the new workspaces (Texture Editor, Pack Hygiene, Vanilla Library, Deploy) are
-  feature-complete and covered by the Rust tests, but have had a shorter round of real-world polish.
+- Migration targets 1.12 → 26.x today; selecting an arbitrary older target version is not offered yet (planned
+  for v4.4). Sounds, languages, fonts, shaders and colormaps are not editable yet.
 - The Vanilla Library download and the update check are the only features that use the network (both optional).
   Model previews resolve parent chains from the vanilla jar only once it has been downloaded; without it, parents
   fall back to heuristic cube detection.
