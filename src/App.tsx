@@ -377,7 +377,69 @@ function Shell() {
   );
 }
 
+/** A pop-out editor window: same frontend, minimal chrome, one texture or model. */
+function PopoutShell({ windowKind, rel }: { windowKind: "texture" | "model"; rel: string }) {
+  const { packDir, summary, setPendingTexture, dark, toggleTheme, status, appVersion } = useStudio();
+
+  useEffect(() => {
+    if (windowKind === "texture" && rel) setPendingTexture(rel);
+  }, [windowKind, rel, setPendingTexture]);
+
+  return (
+    <div className="app popout-app">
+      <div className="main">
+        <header className="topbar popout-topbar">
+          <div className="topbar-title">
+            <div className="topbar-title-row">
+              <h1>{windowKind === "texture" ? "Texture Editor" : "Model Editor"}</h1>
+              <span className="job-badge">
+                <Icon name="external" size={13} /> separate window
+              </span>
+            </div>
+            <p>{packDir ? `${summary?.name || baseName(packDir)} — edits save to the same pack` : "Loading pack…"}</p>
+          </div>
+          <div className="topbar-right">
+            <button className="icon-btn" onClick={toggleTheme} title={dark ? "Switch to light mode" : "Switch to dark mode"}>
+              <Icon name={dark ? "sun" : "moon"} size={18} />
+            </button>
+          </div>
+        </header>
+        <main className="content">
+          {!packDir ? (
+            <div className="page">
+              <div className="card muted">Loading pack…</div>
+            </div>
+          ) : windowKind === "texture" ? (
+            <TextureEditor />
+          ) : (
+            <Models initialRel={rel} />
+          )}
+        </main>
+        <footer className="statusbar">
+          <span className="status-dot" />
+          <span className="status-text ellipsis">{status}</span>
+          <span className="status-right">
+            {packDir ? `${summary?.name || baseName(packDir)} · ` : ""}
+            RebellPack Studio{appVersion ? ` ${appVersion}` : ""}
+          </span>
+        </footer>
+      </div>
+      <ConfirmHost />
+      <ToastHost />
+    </div>
+  );
+}
+
 export default function App() {
+  const params = new URLSearchParams(window.location.search);
+  const win = params.get("window");
+  if (win === "texture" || win === "model") {
+    return (
+      <StudioProvider>
+        <PopoutShell windowKind={win} rel={params.get("rel") ?? ""} />
+      </StudioProvider>
+    );
+  }
   return (
     <StudioProvider>
       <Shell />

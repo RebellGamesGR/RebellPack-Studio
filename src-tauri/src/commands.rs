@@ -428,3 +428,111 @@ pub fn list_all_models(pack_dir: String) -> preview::ModelListing {
 pub fn read_model_source(pack_dir: String, model_rel: String) -> Result<preview::ModelSource, String> {
     preview::read_model_source(&pack_dir, &model_rel)
 }
+
+// ---------------------------------------------------------------- v4.1: pop-out editor windows & screen picker
+
+fn pct_encode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            _ => out.push_str(&format!("%{:02X}", b)),
+        }
+    }
+    out
+}
+
+/// Open a texture or model in its own OS window (a second webview loading the same frontend with
+/// `?window=texture|model&pack=…&rel=…`). Returns the new window label.
+///
+/// Must be `async`: a synchronous command runs on the main thread and `build()` deadlocks there while
+/// WebView2 creates the window.
+#[tauri::command]
+pub async fn open_editor_window(app: tauri::AppHandle, kind: String, pack_dir: String, rel: String) -> Result<String, String> {
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+    let k = match kind.as_str() {
+        "texture" | "model" => kind.as_str(),
+        _ => return Err("Unknown editor window kind.".into()),
+    };
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let label = format!("editor-{k}-{nonce}");
+    let file = rel.rsplit('/').next().unwrap_or(&rel);
+    let title = format!("{file} — RebellPack Studio");
+    let url = format!(
+        "index.html?window={k}&pack={}&rel={}",
+        pct_encode(&pack_dir),
+        pct_encode(&rel)
+    );
+    let (w, h) = if k == "model" { (1280.0, 840.0) } else { (1120.0, 760.0) };
+    WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(url.into()))
+        .title(title)
+        .inner_size(w, h)
+        .min_inner_size(760.0, 520.0)
+        .build()
+        .map_err(|e| format!("Cannot open the editor window: {e}"))?;
+    Ok(label)
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenPick {
+    pub hex: String,
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
+
+#[cfg(windows)]
+fn pick_screen_rgb() -> Result<(u8, u8, u8), String> {
+    #[repr(C)]
+    struct Point {
+        x: i32,
+        y: i32,
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetCursorPos(p: *mut Point) -> i32;
+        fn GetDC(hwnd: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
+        fn ReleaseDC(hwnd: *mut core::ffi::c_void, hdc: *mut core::ffi::c_void) -> i32;
+    }
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn GetPixel(hdc: *mut core::ffi::c_void, x: i32, y: i32) -> u32;
+    }
+    unsafe {
+        let mut p = Point { x: 0, y: 0 };
+        if GetCursorPos(&mut p) == 0 {
+            return Err("Could not read the cursor position.".into());
+        }
+        let hdc = GetDC(core::ptr::null_mut());
+        if hdc.is_null() {
+            return Err("Could not access the screen.".into());
+        }
+        let c = GetPixel(hdc, p.x, p.y);
+        ReleaseDC(core::ptr::null_mut(), hdc);
+        if c == 0xFFFF_FFFF {
+            return Err("The pixel under the cursor could not be read.".into());
+        }
+        Ok(((c & 0xFF) as u8, ((c >> 8) & 0xFF) as u8, ((c >> 16) & 0xFF) as u8))
+    }
+}
+
+#[cfg(not(windows))]
+fn pick_screen_rgb() -> Result<(u8, u8, u8), String> {
+    Err("Screen colour picking is only available on Windows right now.".into())
+}
+
+/// Colour of the desktop pixel under the mouse cursor (used by the editor's "Screen pick").
+#[tauri::command]
+pub fn pick_screen_color() -> Result<ScreenPick, String> {
+    let (r, g, b) = pick_screen_rgb()?;
+    Ok(ScreenPick {
+        hex: format!("#{r:02x}{g:02x}{b:02x}"),
+        r,
+        g,
+        b,
+    })
+}

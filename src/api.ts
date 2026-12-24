@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { emit } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 // ---------- Types mirrored from the Rust structs ----------
 
@@ -20,6 +22,8 @@ export type Config = {
 /** Pack format range of modern 26.x packs (pack.mcmeta min_format / max_format). */
 export const LATEST_MIN_FORMAT = 97;
 export const LATEST_MAX_FORMAT = 104;
+
+export type ScreenPick = { hex: string; r: number; g: number; b: number };
 
 export type NewPackResult = {
   dir: string;
@@ -222,6 +226,9 @@ export const api = {
     invoke<string>("import_json_file", { packDir, sourcePath, rel }),
   copyFile: (srcPath: string, destPath: string) => invoke<string>("copy_file", { srcPath, destPath }),
   deletePackFile: (packDir: string, rel: string) => invoke<string>("delete_pack_file", { packDir, rel }),
+  openEditorWindow: (kind: "texture" | "model", packDir: string, rel: string) =>
+    invoke<string>("open_editor_window", { kind, packDir, rel }),
+  pickScreenColor: () => invoke<ScreenPick>("pick_screen_color"),
 
   scanPack: (packDir: string) => invoke<InspectRow[]>("scan_pack", { packDir }),
   guiCheck: (packDir: string) => invoke<GuiReport>("gui_check", { packDir }),
@@ -295,6 +302,27 @@ export const api = {
   readModelSource: (packDir: string, modelRel: string) => invoke<ModelSource>("read_model_source", { packDir, modelRel }),
   isLegacyPack: (packDir: string) => invoke<boolean>("pack_is_legacy", { packDir }),
 };
+
+// ---------- Cross-window sync ----------
+
+export type PackChanged = { rel: string; kind: string; from: string };
+
+/** Tell every window that a file in the pack was saved (pop-out editors stay in sync). */
+export async function emitPackChanged(rel: string, kind: "texture" | "model"): Promise<void> {
+  try {
+    await emit("pack-changed", { rel, kind, from: myWindowLabel() });
+  } catch {
+    /* event bus unavailable (tests) — ignore */
+  }
+}
+
+export function myWindowLabel(): string {
+  try {
+    return getCurrentWindow().label;
+  } catch {
+    return "";
+  }
+}
 
 // ---------- App / dialogs ----------
 

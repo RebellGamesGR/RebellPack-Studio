@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errText, fmtBytes, fmtNumber, type VanillaStatus } from "../api";
+import { ContextMenuView, copyText, useContextMenu, type MenuItem } from "../components/ContextMenu";
 import { Icon } from "../components/Icon";
 import { useStudio } from "../store";
 
@@ -14,6 +15,7 @@ export default function Vanilla() {
   const [packFiles, setPackFiles] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const previewUrl = useRef<string | null>(null);
+  const { menu, open: openMenu, close: closeMenu } = useContextMenu();
 
   useEffect(() => {
     api
@@ -86,23 +88,41 @@ export default function Vanilla() {
     }
   };
 
-  const override = async () => {
-    if (!packDir || !selected) return;
+  const override = async (entry: string = selected) => {
+    if (!packDir || !entry) return;
     const ok = await confirm({
       title: "Override in pack",
-      message: `Copy the vanilla file into your pack?\n\n${selected}\n\nIt will be added at the same path (plus its .mcmeta sidecar if the vanilla file has one). An existing file at that path is replaced.`,
+      message: `Copy the vanilla file into your pack?\n\n${entry}\n\nIt will be added at the same path (plus its .mcmeta sidecar if the vanilla file has one). An existing file at that path is replaced.`,
       confirmLabel: "Override in pack",
       danger: true,
     });
     if (!ok) return;
-    const res = await run("Overriding asset…", async () => api.vanillaOverride(packDir, selected));
+    const res = await run("Overriding asset…", async () => api.vanillaOverride(packDir, entry));
     if (res) {
       addLog(`Vanilla override added: ${res.join(", ")}`, "ok");
       showToast(`Overrode ${res.length} file(s) in your pack`, "ok");
-      setStatus(`Overrode ${selected}`);
+      setStatus(`Overrode ${entry}`);
       refreshPackFiles();
       await refreshSummary();
     }
+  };
+
+  const vanillaMenu = (a: string): MenuItem[] => {
+    const name = a.split("/").pop() ?? a;
+    const copy = (text: string, what: string) =>
+      void copyText(text).then((ok) => showToast(ok ? `${what} copied` : `Could not copy the ${what.toLowerCase()}`, ok ? "ok" : "error"));
+    return [
+      { label: "View", icon: "eye", onClick: () => void pick(a) },
+      {
+        label: "Override in pack",
+        icon: "download",
+        disabled: !packDir || !vstatus?.available || busy,
+        onClick: () => void override(a),
+      },
+      { sep: true },
+      { label: "Copy asset path", icon: "file", onClick: () => copy(a, "Path") },
+      { label: "Copy file name", icon: "file", onClick: () => copy(name, "Name") },
+    ];
   };
 
   if (!packDir) {
@@ -173,6 +193,10 @@ export default function Vanilla() {
                 key={a}
                 className={`vanilla-item ${selected === a ? "active" : ""}`}
                 onClick={() => void pick(a)}
+                onContextMenu={(ev) => {
+                  void pick(a);
+                  openMenu(ev, vanillaMenu(a));
+                }}
                 title={a}
               >
                 <span className="mono ellipsis">{a.replace("assets/minecraft/", "")}</span>
@@ -212,6 +236,7 @@ export default function Vanilla() {
           )}
         </div>
       </div>
+      <ContextMenuView menu={menu} onClose={closeMenu} />
     </div>
   );
 }

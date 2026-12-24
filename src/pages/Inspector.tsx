@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, errText, fmtBytes, fmtNumber, joinPath, type InspectRow } from "../api";
+import { api, baseName, errText, fmtBytes, fmtNumber, joinPath, pickSavePath, type InspectRow } from "../api";
+import { ContextMenuView, copyText, useContextMenu, type MenuItem } from "../components/ContextMenu";
 import { Icon } from "../components/Icon";
 import { useStudio } from "../store";
 
 const PAGE = 400;
 
 export default function Inspector() {
-  const { packDir, selectPack, showToast } = useStudio();
+  const { packDir, selectPack, showToast, addLog } = useStudio();
+  const { menu, open: openMenu, close: closeMenu } = useContextMenu();
   const [rows, setRows] = useState<InspectRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +57,37 @@ export default function Inspector() {
   useEffect(() => setLimit(PAGE), [query, typeFilter]);
 
   const visible = filtered.slice(0, limit);
+
+  const rowMenu = (r: InspectRow): MenuItem[] => {
+    const abs = packDir ? joinPath(packDir, r.rel) : r.rel;
+    return [
+      { label: "Open file", icon: "external", onClick: () => void api.openFile(abs).catch((e) => showToast(errText(e), "error")) },
+      {
+        label: "Export copy…",
+        icon: "download",
+        onClick: () =>
+          void (async () => {
+            const ext = r.rel.split(".").pop()?.toLowerCase() || undefined;
+            const dest = await pickSavePath("Export a copy of this file", baseName(r.rel), ext);
+            if (!dest) return;
+            try {
+              await api.copyFile(abs, dest);
+              addLog(`Exported copy → ${dest}`, "ok");
+              showToast("File exported", "ok");
+            } catch (e) {
+              showToast(errText(e), "error");
+            }
+          })(),
+      },
+      { label: "Reveal in Explorer", icon: "folder", onClick: () => void api.openPath(abs, true).catch(() => undefined) },
+      { sep: true },
+      {
+        label: "Copy path",
+        icon: "file",
+        onClick: () => void copyText(abs).then((ok) => showToast(ok ? "Path copied" : "Could not copy the path", ok ? "ok" : "error")),
+      },
+    ];
+  };
 
   if (!packDir) {
     return (
@@ -118,7 +151,8 @@ export default function Inspector() {
                 <tr
                   key={r.rel}
                   onDoubleClick={() => api.openFile(joinPath(packDir, r.rel)).catch((e) => showToast(errText(e), "error"))}
-                  title="Double-click to open this file"
+                  onContextMenu={(ev) => openMenu(ev, rowMenu(r))}
+                  title="Double-click to open this file · right-click for more"
                 >
                   <td className="mono cell-path">{r.rel}</td>
                   <td><span className="badge badge-muted">{r.kind}</span></td>
@@ -144,6 +178,7 @@ export default function Inspector() {
           </div>
         )}
       </div>
+      <ContextMenuView menu={menu} onClose={closeMenu} />
     </div>
   );
 }

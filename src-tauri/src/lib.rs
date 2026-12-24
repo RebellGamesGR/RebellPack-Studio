@@ -54,6 +54,8 @@ pub fn run() {
             commands::import_json_file,
             commands::copy_file,
             commands::delete_pack_file,
+            commands::open_editor_window,
+            commands::pick_screen_color,
             commands::scan_pack,
             commands::gui_check,
             commands::list_textures,

@@ -3190,3 +3190,9 @@ button:disabled {
   .ref-pane { width: 100%; }
   .choice-cards-grid { grid-template-columns: 1fr; }
 }
+
+
+/* v4.1 beta.2 — pop-out editor windows */
+.popout-app { display: flex; }
+.popout-app .main { flex: 1; min-width: 0; }
+.popout-topbar { padding-left: 18px; }

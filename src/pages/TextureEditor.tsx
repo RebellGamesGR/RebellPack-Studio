@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, baseName, errText, joinPath, type AnimInfo, type TextureEntry } from "../api";
+import { listen } from "@tauri-apps/api/event";
+import { api, baseName, emitPackChanged, errText, joinPath, myWindowLabel, type AnimInfo, type TextureEntry } from "../api";
 import { Icon } from "../components/Icon";
 import { useStudio } from "../store";
 
@@ -74,6 +75,8 @@ export default function TextureEditor() {
   const [frameIdx, setFrameIdx] = useState(0);
 
   // tabs + reference pane
+  const [screenArmed, setScreenArmed] = useState(false);
+  const screenTimer = useRef<number | null>(null);
   const [tabs, setTabs] = useState<TabSnap[]>([]);
   const [refOpen, setRefOpen] = useState(false);
   const [refRel, setRefRel] = useState("");
@@ -111,6 +114,94 @@ export default function TextureEditor() {
     const list = textures.filter((t) => t.rel.includes("/textures/"));
     return (q ? list.filter((t) => t.rel.toLowerCase().includes(q)) : list).slice(0, 400);
   }, [textures, query]);
+
+  // Another window (pop-out editor) saved a texture: refresh the open doc or parked tab if it has no local edits.
+  const liveRef = useRef<{ rel: string; dirty: boolean; packDir: string; tabs: TabSnap[] }>({
+    rel: "",
+    dirty: false,
+    packDir: "",
+    tabs: [],
+  });
+  liveRef.current = { rel: current?.rel ?? "", dirty, packDir, tabs };
+
+  useEffect(() => {
+    let un: (() => void) | undefined;
+    let cancelled = false;
+    listen<{ rel: string; kind: string; from: string }>("pack-changed", (ev) => {
+      void (async () => {
+        const p = ev.payload;
+        if (!p || p.kind !== "texture" || p.from === myWindowLabel()) return;
+        const live = liveRef.current;
+        if (!live.packDir) return;
+        const mine = live.rel === p.rel || live.tabs.some((t) => t.entry.rel === p.rel);
+        if (!mine) return;
+        if (live.rel === p.rel) {
+          if (live.dirty) {
+            showToast("This texture changed in another window — your unsaved edits were kept", "info");
+            return;
+          }
+          try {
+            const data = await api.loadTexture(joinPath(live.packDir, p.rel));
+            const img = await loadImage(`data:image/png;base64,${data.b64}`);
+            const off = document.createElement("canvas");
+            off.width = img.width;
+            off.height = img.height;
+            const ctx = off.getContext("2d");
+            if (!ctx) return;
+            ctx.drawImage(img, 0, 0);
+            const id = ctx.getImageData(0, 0, img.width, img.height);
+            dataRef.current = new Uint8ClampedArray(id.data);
+            undoRef.current = [];
+            setUndoCount(0);
+            setDims({ w: img.width, h: img.height });
+            setVersion((v) => v + 1);
+            setStatus(`Reloaded ${p.rel} (saved in another window)`);
+            addLog(`Reloaded ${p.rel} (saved in another window)`, "info");
+          } catch {
+            /* deleted elsewhere */
+          }
+          return;
+        }
+        // parked tab
+        const parked = live.tabs.find((t) => t.entry.rel === p.rel);
+        if (!parked || parked.dirty) return;
+        try {
+          const data = await api.loadTexture(joinPath(live.packDir, p.rel));
+          const img = await loadImage(`data:image/png;base64,${data.b64}`);
+          const off = document.createElement("canvas");
+          off.width = img.width;
+          off.height = img.height;
+          const ctx = off.getContext("2d");
+          if (!ctx) return;
+          ctx.drawImage(img, 0, 0);
+          const id = ctx.getImageData(0, 0, img.width, img.height);
+          const pixels = new Uint8ClampedArray(id.data);
+          const dimsNext = { w: img.width, h: img.height };
+          setTabs((prev) =>
+            prev.map((t) => (t.entry.rel === p.rel && !t.dirty ? { ...t, pixels, dims: dimsNext, undo: [] } : t)),
+          );
+          addLog(`Reloaded parked tab ${p.rel} (saved in another window)`, "info");
+        } catch {
+          /* ignore */
+        }
+      })();
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else un = fn;
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      un?.();
+    };
+  }, [addLog, showToast]);
+
+  useEffect(() => {
+    return () => {
+      if (screenTimer.current) window.clearTimeout(screenTimer.current);
+    };
+  }, []);
 
   const redraw = useCallback(() => {
     const cv = canvasRef.current;
@@ -514,6 +605,7 @@ export default function TextureEditor() {
       setStatus(`Saved ${current.rel}`);
       showToast("Texture saved", "ok");
       refreshSummary();
+      void emitPackChanged(current.rel, "texture");
     }
   };
 
@@ -589,7 +681,32 @@ export default function TextureEditor() {
       addLog(res.exists ? `Saved ${current.rel}.mcmeta` : `Removed ${current.rel}.mcmeta`, "ok");
       setStatus(res.exists ? `Animation saved for ${baseName(current.rel)}` : `Animation sidecar removed from ${baseName(current.rel)}`);
       showToast(res.exists ? "Animation saved" : "Animation sidecar removed", "ok");
+      void emitPackChanged(current.rel, "texture");
     }
+  };
+
+  // Click, point at a colour anywhere on the desktop (or another window) and wait — the pixel under
+  // the cursor is sampled after 2.5 s so the mouse has time to travel.
+  const armScreenPick = () => {
+    if (screenArmed) return;
+    setScreenArmed(true);
+    setStatus("Screen pick: point the cursor at the colour you want…");
+    screenTimer.current = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const c = await api.pickScreenColor();
+          setColor(c.hex);
+          setSwatch(c.hex);
+          setStatus(`Picked ${c.hex} from the screen`);
+          addLog(`Screen colour picked: ${c.hex}`, "info");
+        } catch (e) {
+          showToast(errText(e), "error");
+          setStatus("Screen pick failed");
+        } finally {
+          setScreenArmed(false);
+        }
+      })();
+    }, 2500);
   };
 
   if (!packDir) {
@@ -724,6 +841,21 @@ export default function TextureEditor() {
                   title="Show a second texture beside the canvas — click it to pick colours"
                 >
                   <Icon name="eye" size={14} /> Reference
+                </button>
+                <button
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => void api.openEditorWindow("texture", packDir, current.rel).catch((e) => showToast(errText(e), "error"))}
+                  title="Pop this texture out into its own window"
+                >
+                  <Icon name="external" size={14} /> Pop out
+                </button>
+                <button
+                  className={`btn btn-sm ${screenArmed ? "btn-primary" : "btn-ghost"}`}
+                  onClick={armScreenPick}
+                  disabled={screenArmed}
+                  title="Pick a colour from anywhere on the screen: click, point at the colour, wait a moment"
+                >
+                  <Icon name="eye" size={14} /> {screenArmed ? "Point & wait…" : "Screen pick"}
                 </button>
                 <button className="btn btn-primary btn-sm" onClick={() => void save()} disabled={!dirty || busy}>
                   <Icon name="save" size={14} /> Save

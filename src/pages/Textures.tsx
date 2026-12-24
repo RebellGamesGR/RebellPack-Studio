@@ -333,6 +333,14 @@ export default function Textures() {
     { label: "View", icon: "eye", onClick: () => setSelected(entry) },
     { label: "Open in editor", icon: "pencil", onClick: () => { setPendingTexture(entry.rel); navigate("editor"); } },
     {
+      label: "Open in new window",
+      icon: "external",
+      disabled: !packDir,
+      onClick: () => {
+        if (packDir) void api.openEditorWindow("texture", packDir, entry.rel).catch((err) => showToast(errText(err), "error"));
+      },
+    },
+    {
       label: "Open in external editor",
       icon: "external",
       onClick: () => void api.openFile(entry.path).catch((err) => showToast(errText(err), "error")),

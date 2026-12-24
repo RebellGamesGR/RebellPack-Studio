@@ -2,6 +2,39 @@
 
 All notable changes to RebellPack Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.1.0-beta.2] — 2026-12-24 — BETA
+
+Completes the v4.1 "Lists and Context" beta: pop-out editor windows, screen colour picking, and context menus on the
+remaining lists.
+
+### Pop-out editor windows
+
+- New command `open_editor_window(kind, pack_dir, rel)` opens a real second OS window (Tauri webview) loading the same
+  frontend with `?window=texture|model&pack=…&rel=…`; the pop-out shell shows a compact header ("separate window"
+  badge, pack name, theme toggle) and only that editor. The pack comes from the URL and never overwrites `last_pack`.
+- **Open in new window** added to the Texture Browser and Model Editor context menus, and a **Pop out** button in the
+  Texture Editor toolbar. The model pop-out opens the model directly (vanilla entries included).
+- **Cross-window sync**: saving in any window emits a `pack-changed` event; every window refreshes its pack summary and
+  logs `Updated in another window`. An editor showing that file reloads it from disk when it has no local edits
+  (active document or parked tab); if it has unsaved edits it keeps them and says so.
+
+### Screen colour picking
+
+- New command `pick_screen_color` (Windows: `GetCursorPos` + `GetPixel` via user32/gdi32, no extra crates) returns the
+  colour of the desktop pixel under the cursor.
+- Texture Editor **Screen pick** button: click it, point at any colour on the screen (another window, the desktop, the
+  game), and after 2.5 s the pixel under the cursor becomes the brush colour.
+
+### Context menus on the remaining lists
+
+- **Vanilla Library** entries: View · Override in pack · Copy asset path · Copy file name.
+- **Inspector** rows: Open file · Export copy… · Reveal in Explorer · Copy path.
+
+### Notes
+
+- `npx tsc --noEmit` clean; Rust suite 11/11 (user32/gdi32 calls compile on Windows only; other platforms get a clear
+  "screen picking is Windows only" message).
+
 ## [4.1.0-beta.1] — 2026-12-24 — BETA
 
 **Lists and Context** — first v4.1 beta: right-click context menus, texture/model categories, new/import dialogs,

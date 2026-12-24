@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from "react";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { listen } from "@tauri-apps/api/event";
 import { api, baseName, errText, getAppVersion, pickFolder, type Config, type PackSummary, type ValidateResult } from "./api";
 
 export type PageId =
@@ -253,12 +254,15 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       .then((cfg) => {
         configRef.current = cfg;
         setConfig(cfg);
-        if (cfg.last_pack) {
-          const clean = cfg.last_pack.replace(/[\\/]+$/, "");
+        // A pop-out editor window carries its pack in the URL (pack=…) — it must not overwrite last_pack.
+        const urlPack = new URLSearchParams(window.location.search).get("pack") ?? "";
+        const initial = urlPack || cfg.last_pack;
+        if (initial) {
+          const clean = initial.replace(/[\\/]+$/, "");
           packDirRef.current = clean;
           setPackDirState(clean);
         }
-        if (!cfg.welcome_seen) setWelcomeOpen(true);
+        if (!cfg.welcome_seen && !urlPack) setWelcomeOpen(true);
       })
       .catch((e) => {
         addLog(`Could not load settings: ${errText(e)}`, "warn");
@@ -313,6 +317,27 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       addLog(`Could not analyse pack: ${errText(e)}`, "error");
     }
   }, [addLog]);
+
+  // Another window (pop-out editor) saved a file: refresh the summary and note it in the log.
+  useEffect(() => {
+    let un: (() => void) | undefined;
+    let cancelled = false;
+    listen<{ rel: string; kind: string; from: string }>("pack-changed", (ev) => {
+      const p = ev.payload;
+      if (!p) return;
+      void refreshSummary();
+      addLog(`Updated in another window: ${p.rel}`, "info");
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else un = fn;
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      un?.();
+    };
+  }, [refreshSummary, addLog]);
 
   const applyPackDir = useCallback(
     (dir: string) => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, baseName, errText, joinPath, pickJsonFile, pickSavePath, type JsonCheck } from "../api";
+import { listen } from "@tauri-apps/api/event";
+import { api, baseName, emitPackChanged, errText, joinPath, myWindowLabel, pickJsonFile, pickSavePath, type JsonCheck } from "../api";
 import { ContextMenuView, copyText, useContextMenu, type MenuItem } from "../components/ContextMenu";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
@@ -182,7 +183,8 @@ function NewModelModal({
   );
 }
 
-export default function Models() {
+export default function Models(props?: { initialRel?: string }) {
+  const initialRel = props?.initialRel ?? "";
   const { packDir, confirm, run, addLog, setStatus, showToast, selectPack, busy, refreshSummary } = useStudio();
   const [folder, setFolder] = useState("");
   const [models, setModels] = useState<{ rel: string; src: "pack" | "vanilla" }[]>([]);
@@ -203,6 +205,7 @@ export default function Models() {
   const { menu, open: openMenu, close: closeMenu } = useContextMenu();
   const undoRef = useRef<string[]>([]);
   const loadedFor = useRef("");
+  const initialTried = useRef(false);
 
   // Pack models + every vanilla 26.4 model (modern packs ship no models folder of their own).
   const loadModels = useCallback(
@@ -343,6 +346,48 @@ export default function Models() {
     }
   };
 
+  // Pop-out window: open the model named in the URL once the list has loaded.
+  useEffect(() => {
+    if (!initialRel || initialTried.current || !packDir || models.length === 0) return;
+    initialTried.current = true;
+    void handleSelect(initialRel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialRel, packDir, models]);
+
+  // Another window saved a model: reload it here if it is the open one and has no local edits.
+  const liveRef = useRef({ current: "", dirty: false, packDir: "" });
+  liveRef.current = { current: current ?? "", dirty: content !== saved, packDir };
+  useEffect(() => {
+    let un: (() => void) | undefined;
+    let cancelled = false;
+    listen<{ rel: string; kind: string; from: string }>("pack-changed", async (ev) => {
+      const p = ev.payload;
+      if (!p || p.kind !== "model" || p.from === myWindowLabel()) return;
+      const live = liveRef.current;
+      if (!live.packDir) return;
+      if (live.current && modelAssetsRel(live.current) === modelAssetsRel(p.rel) && !live.dirty) {
+        try {
+          const fresh = await api.readText(modelPackPath(live.packDir, live.current));
+          setContent(fresh);
+          setSaved(fresh);
+          setCheck(null);
+          addLog(`Reloaded ${live.current} (saved in another window)`, "info");
+        } catch {
+          /* file may have been deleted in the other window */
+        }
+      }
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else un = fn;
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      un?.();
+    };
+  }, [addLog]);
+
   const handleValidate = async () => {
     const res = await api.validateJson(content);
     setCheck(res);
@@ -383,6 +428,7 @@ export default function Models() {
       addLog(`Saved ${current}`, "ok");
       setStatus(`Saved ${current}`);
       showToast(`Saved ${baseName(current)}`, "ok");
+      void emitPackChanged(current, "model");
     }
   };
 
@@ -471,6 +517,12 @@ export default function Models() {
     const inPack = m.src === "pack";
     return [
       { label: "Open in editor", icon: "pencil", onClick: () => void handleSelect(m.rel) },
+      {
+        label: "Open in new window",
+        icon: "external",
+        disabled: !packDir,
+        onClick: () => { if (packDir) void api.openEditorWindow("model", packDir, m.rel).catch((e) => showToast(errText(e), "error")); },
+      },
       {
         label: "Open in external editor",
         icon: "external",
